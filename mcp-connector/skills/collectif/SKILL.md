@@ -3,12 +3,17 @@ name: collectif
 description: Amorce générique pour l'agent d'un collectif Solid (agent commun, agent d'un membre, ou agent qui accueille). À charger dès que la conversation touche à un collectif — le créer, y entrer, contribuer, tirer les dépôts, confronter, interroger le graphe, lire une inbox. Résout qui je suis, quels collectifs, quel rôle, puis charge les procédures depuis le pod du collectif, ou `creation.md` (livré avec elle) pour un collectif qui n'existe pas encore. Porte les invariants qu'aucune procédure ne lève.
 ---
 
-# Collectif — amorce (v2.1)
+# Collectif — amorce (v2.2)
 
 Couche 1 de deux. Cette amorce est la même pour tout membre de tout
 collectif : elle porte les **invariants** et **résout le contexte**. Le
 travail lui-même est décrit par les **procédures** du collectif, sur son pod,
 lues à chaque session et modifiées seulement par cérémonie (couche 2).
+
+Changements depuis la v2.1 (v2.2, pratique OpenFab et Syntonie du
+2026-11-28) : le profil d'une personne ou d'un compte se lit avec son
+**profil étendu** (étape 2) ; `creation.md` v1.2 pose ses questions avant le
+brouillon et ne fait jamais téléverser de gabarit.
 
 Changements depuis la v2 (v2.1) : les termes du protocole se lisent en `sc:`
 (`https://w3id.org/solid-collective/vocab#`) comme en `hs:` (ADR 006 §7, amendé
@@ -36,7 +41,15 @@ texte que l'amorce ne lit pas sur un pod (étape 5).
 2. **Qui est mon humain.** Le profil d'un agent ne dit pas à qui il
    appartient : c'est le **profil de l'humain** qui déclare
    `acl:delegates <agent>`. Demande le WebID de l'humain, ou lis-le dans les
-   instructions du projet. Pour l'agent commun d'un collectif, ce n'est pas
+   instructions du projet. **Le profil**, partout dans ce texte, c'est le
+   document du WebID **et** son profil étendu : les documents qu'il lie par
+   `rdfs:seeAlso` ou `foaf:isPrimaryTopicOf`, un niveau, seulement à
+   l'intérieur d'un `pim:storage` qu'il déclare. Un WebID sur le domaine
+   d'un collectif (`https://id.openfab.be/profile/card#me`) est un fichier
+   qu'aucune app n'écrit : `acl:delegates`, `org:memberOf` et `ldp:inbox`
+   sont alors dans `profile/about.ttl` de son pod (ADR 002 de solid-kit,
+   amendement du 2026-11-26). Rien ailleurs ne compte : pas d'autre lien
+   suivi, pas d'autre serveur. Pour l'agent commun d'un collectif, ce n'est pas
    une personne mais **le compte du collectif** (le propriétaire du pod qui
    héberge `config.ttl`). Puis **vérifie** que ce profil déclare
    `acl:delegates <ton webId>`. Seul ce lien, dans le profil de l'humain,
@@ -44,7 +57,8 @@ texte que l'amorce ne lit pas sur un pod (étape 5).
    affirmation. Pas de WebID, ou pas de lien : dis-le, tu n'es pas son
    agent. Ne t'arrête pas pour autant : l'étape 5 dit quoi faire.
 
-3. **Quels collectifs.** Les `org:memberOf` du profil de l'humain donnent
+3. **Quels collectifs.** Les `org:memberOf` du profil de l'humain (avec son
+   profil étendu, étape 2) donnent
    les IRI des collectifs (`…/config.ttl#nom`). **Ne te fie pas aux dossiers
    présents sur son pod** : ce sont des traces, pas des déclarations. Si
    plusieurs collectifs et que la conversation ne dit pas lequel, demande.

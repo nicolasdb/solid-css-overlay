@@ -91,7 +91,7 @@ remplace pas ce préfixe.
    - retrouve le nom de l'auteur : son WebID doit être membre dans le
      roster, et son nom est le `foaf:name` de **son profil**. On écrit
      « Xavier », pas son identifiant de pod. Si le WebID est un agent, il
-     est rattaché au membre listé dont le profil le déclare (`acl:delegates`) :
+     est rattaché au membre listé dont le profil (profil étendu compris) le déclare (`acl:delegates`) :
      l'auteur est ce membre. Si le WebID n'est pas membre, ou si son profil est
      illisible, écris le WebID et signale-le ;
    - lis le document : le fichier que désigne `hs:fichier` dans
