@@ -39,6 +39,7 @@ agent's own connector (2026-09-24, see ADR 006, "Live evidence"), and are
 meant to guide Hermes or any other LLM agent as well: the protocol does not
 care who runs it.
 
+
 ## Placeholders
 
 What each procedure resolves at its step 0, and how the text names it:
@@ -91,6 +92,46 @@ annexes without numbering them.
 collective's own choices, so another collective's copy can be compared
 against this reference. Each procedure carries its version in its title;
 how a copy learns it is behind is [open](#open).
+
+## Skill v2.2 and creation v1.2, 2026-11-28
+
+From practice: OpenFab and Syntonie set up as collectives on
+pod.syntonie.be, with an agent (OF_claude) running `creation.md` v1.1, both
+accounts on WebIDs of their own domain (static cards; solid-kit ADR 002
+amendment of 2026-11-26). Log: openfab-lab/syntonie
+`docs/inscription/pratique-collectifs.md`. Issue #64.
+
+- **The profile is read with its extended profile** (`rdfs:seeAlso` /
+  `foaf:isPrimaryTopicOf`, one level, inside a `pim:storage` it declares),
+  for `acl:delegates`, `org:memberOf` and `ldp:inbox`: SKILL.md step 2,
+  `creation.md`, and the pull and confrontation procedures where they read
+  a member's agent. The agent found `about.ttl` on its own; the text now
+  says it, as `src/memberDelegates.js` does since 7.3.0-10.
+- **Questions before the draft** (`creation.md`): short name, display name,
+  slogan and description, membership only or a common agent; proposed from
+  the project's context when it has them, and confirmed. The file is
+  written once, complete for its stage, naming nothing that does not exist
+  yet: `sc:procedures` and `sc:guide` wait for their folders, and the
+  sharing lines come in a step of their own.
+- **New file and paste, never "upload the template"**: a newcomer does not
+  know the backoffice's `templates/`. The roster is one line.
+- **`members.ttl`** is the default roster name, like every other English
+  name; `sc:roster` decides, so `membres.ttl` keeps working.
+- **The roster's own rules are checked by the person**: the agent cannot
+  read an `.acl`, and "Only me" looks the same inherited or own; the proof
+  is `members.ttl.acl` under Technical rules. "Only me" keeps the signed-in
+  account alone, so a co-owner (the parent collective) is added back.
+- **The common agent is chosen before the first share** (changing it means
+  every member shares again), distinct from the coordinator's operator
+  agent; the `inbox/` read rule is given as a block to paste.
+- **Accepting gives Read on the roster to every agent the requester
+  declares**: said before the first accept.
+
+The procedures' rules are unchanged: only their reading of a profile (with
+its extended profile) and the roster's default name are aligned. Copies on
+collectives' pods are not touched; a collective takes the new text by its
+own ceremony. The claude.ai skill is uploaded by hand: re-upload
+`SKILL.md` and `creation.md` after merge.
 
 ## Vocabulary, 2026-11-17
 

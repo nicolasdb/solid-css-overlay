@@ -37,8 +37,8 @@ Tous les chemins sont relatifs à `<pod-collectif>/`, le dossier qui contient `c
 | Fichier | Rôle | Accès de l'agent |
 |---|---|---|
 | `config.ttl` | l'IRI du collectif, l'agent commun (`sc:agent`), le partage (`sc:feature sc:Sharing`), le roster (`sc:roster`), l'inbox (`ldp:inbox`), le dossier suggéré (`sc:suggestedFolder`) | lecture |
-| le roster (`sc:roster`, aujourd'hui `membres.ttl`) | qui est membre (reconnu par le collectif) et son nom court, rien d'autre | lecture |
-| profil de chaque membre | son nom, son agent (`acl:delegates`), et s'il déclare toujours `org:memberOf` | lecture (public) |
+| le roster (`sc:roster` ; `members.ttl` par défaut, `membres.ttl` chez les plus anciens) | qui est membre (reconnu par le collectif) et son nom court, rien d'autre | lecture |
+| profil de chaque membre, avec son profil étendu (`rdfs:seeAlso` / `foaf:isPrimaryTopicOf`, un niveau, dans son `pim:storage`) | son nom, son agent (`acl:delegates`), et s'il déclare toujours `org:memberOf` | lecture (public) |
 | l'inbox (`ldp:inbox`) | annonces `as:Announce` envoyées par les membres | lecture |
 | `depots/sources.ttl` | les sources suivies, leur statut, les annonces déjà traitées | écriture |
 | `depots/<membre>/…` | les instantanés et leur `provenance.ttl` | écriture |
@@ -82,7 +82,7 @@ on ne supprime jamais rien dans l'inbox** (règle 1). Toute annonce `as:Announce
 `sources.ttl` est nouvelle. Pour chacune :
 
 - **Si l'acteur (`as:actor`) est membre** (listé dans le roster, ou déclaré comme agent par un
-  membre listé, via `acl:delegates` dans **le profil de ce membre**) : ajouter `as:object` aux
+  membre listé, via `acl:delegates` dans **le profil de ce membre**, profil étendu compris) : ajouter `as:object` aux
   sources suivies, avec le statut `suivie`.
 - **Sinon** : ne rien tirer. Inscrire l'annonce avec le statut `en-attente-humaine`.
 - **Dans les deux cas** : inscrire l'annonce comme traitée. On ne la retraite pas au pull suivant.

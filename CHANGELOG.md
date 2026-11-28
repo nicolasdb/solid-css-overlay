@@ -4,6 +4,18 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
+## Unreleased
+
+- **`collectif` skill v2.2, `creation.md` v1.2** (#64), from the OpenFab
+  and Syntonie practice run: profiles read with their extended profile;
+  questions before the `config.ttl` draft, written once and naming only what
+  exists; every file created and pasted, never a template uploaded;
+  `members.ttl` as the default roster; the roster's own rules checked by the
+  person (the agent cannot read an `.acl`); the common agent chosen before
+  the first share; accepting gives every declared agent Read on the roster.
+  Procedures aligned on reading a profile and the roster's name, rules
+  unchanged (`mcp-connector/procedures/README.md`).
+
 ## 7.3.0-10 — 2026-11-27
 
 - **Connector: `acl:delegates` is also read from a member's extended profile**
