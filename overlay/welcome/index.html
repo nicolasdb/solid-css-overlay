@@ -60,7 +60,11 @@
           const url = d && d.apps && d.apps.backoffice && d.apps.backoffice.url;
           if (typeof url !== "string" || !url.startsWith("https://")) return;
           const link = document.getElementById("registration-link");
-          link.href = url;
+          // ?start=signup opens the backoffice on its sign-up form (#66);
+          // a backoffice that does not know it shows Sign in, as before.
+          const start = new URL(url);
+          start.searchParams.set("start", "signup");
+          link.href = start.href;
           link.textContent = "Start here";
           document.getElementById("start-hint").hidden = false;
         })
