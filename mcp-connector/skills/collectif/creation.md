@@ -1,4 +1,4 @@
-# Création d'un collectif — accompagnement (v1.2)
+# Création d'un collectif — accompagnement (v1.3)
 
 > Livré avec l'amorce `collectif` (v2.2), à côté de `SKILL.md`, et jamais lu
 > sur un pod : aucun pod ne le porte avant que le collectif existe.
@@ -9,6 +9,9 @@
 > à téléverser ; `members.ttl` ; les règles propres du roster se vérifient ;
 > l'agent commun se choisit avant le premier partage ; le profil se lit avec
 > son profil étendu.
+> Depuis la v1.3 (pratique mom-team, 2026-12-03) : l'agent commun est
+> conseillé **avant** `config.ttl` ; s'il existe, le brouillon déclare le
+> partage d'emblée, et le fichier ne se remplace pas ensuite.
 
 Pour l'agent qui accompagne la personne qui crée un collectif. Il
 diagnostique l'état du pod et ne propose **qu'une étape suivante**, comme
@@ -45,7 +48,11 @@ qui découvre le système.
 2. **Le nom affiché** (`foaf:name`).
 3. **Le titre et le paragraphe d'accueil** (`schema:slogan`,
    `schema:description`) : ce que lit une personne invitée.
-4. **Adhésion seule, ou avec un agent commun** (moitié pipeline, plus bas).
+4. **Avec un agent commun (conseillé), ou adhésion seule.** Pas requis,
+   mais la plupart des fonctions du collectif passeront par lui (tirer,
+   confronter, rapports), et en changer après le premier partage oblige
+   chaque membre à repartager. S'il existe déjà, le brouillon déclare le
+   partage dès le départ (moitié pipeline, plus bas).
 
 Si le contexte (instructions du projet, FAQ, réponses déjà faites) donne
 déjà une réponse, propose-la et demande de la confirmer ; ne la présente
@@ -83,6 +90,7 @@ Lis chaque moitié dans l'ordre : la première ligne vraie donne la seule
 |---|---|---|
 | Pas de compte pour le collectif | la personne n'a pas d'adresse de pod à donner | Créer le compte chez le fournisseur, comme celui d'une personne, puis se connecter au backoffice avec lui. Le nom est définitif : il est dans l'IRI du collectif et dans le `org:memberOf` de chaque membre |
 | Compte, pas d'inbox | le profil du compte (carte et profil étendu) n'a pas de `ldp:inbox` | You → « Create my inbox » |
+| Pas encore d'agent commun (conseillé, sauf adhésion seule choisie) | le profil du compte ne déclare aucun `acl:delegates`, et la personne n'a pas d'adresse d'agent à donner | **Avant `config.ttl`** : You → New agent (un nom qui dit son rôle), puis You → « May act for you » → Add. Le brouillon le déclarera d'emblée (première ligne de la moitié pipeline). Si la personne choisit l'adhésion seule, passe |
 | Pas de `config.ttl` | absent de la liste de la racine, ou 404 | Les questions (plus haut), puis le brouillon (plus bas), montré en entier ; la personne fait Pods → New file `config.ttl` à la racine, et colle le brouillon |
 | `config.ttl` refusé | présent dans la liste, 401/403 en lecture | Pods → `config.ttl` → `···` → Who can access it → Anyone with the link → Save |
 | `config.ttl` invalide | ne se lit pas comme du Turtle, ou une propriété requise manque ou se répète | Le brouillon corrigé, montré en entier ; la personne remplace le fichier et le garde public |
@@ -95,7 +103,9 @@ Lis chaque moitié dans l'ordre : la première ligne vraie donne la seule
 
 Elle s'active en la déclarant : `sc:feature sc:Sharing` et `sc:agent` dans
 `config.ttl`. Sans elle, le collectif reste d'adhésion seule, et c'est
-complet.
+complet. Quand l'agent commun existe et agit pour le compte avant le
+brouillon (conseillé), les lignes « pipeline » entrent dans le premier
+`config.ttl` : ses deux premières lignes sont alors déjà vraies.
 
 | État constaté | Comment tu le constates | Étape suivante proposée |
 |---|---|---|
