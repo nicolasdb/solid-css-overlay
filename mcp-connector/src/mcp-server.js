@@ -362,7 +362,7 @@ function buildMcpServer(identity) {
         "Which identity this connector acts as: its WebID, and what its profile declares " +
         "(storage, oidcIssuer, name; null when absent or unreadable). Pure: it does not say " +
         "which collectives this identity belongs to or what role it holds there — read the " +
-        "collective's config.ttl for that. Writes nothing and leaves no read receipt.",
+        "collective's collective.ttl (config.ttl in the layout before) for that. Writes nothing and leaves no read receipt.",
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -845,7 +845,7 @@ function buildMcpServer(identity) {
         "for a document's full text, read ?g with solid_read_resource. SERVICE and updates are refused; " +
         `a SELECT returns at most ${collectiveGraph.MAX_ROWS} rows.`,
       inputSchema: {
-        collective: z.string().url().describe("The collective's address: its config.ttl, or its IRI (…/config.ttl#name)."),
+        collective: z.string().url().describe("The collective's address: its collective.ttl (config.ttl before), or its IRI (…/collective.ttl#name)."),
         query: z.string().min(1).describe("A SPARQL 1.1 query."),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -860,13 +860,14 @@ function buildMcpServer(identity) {
     {
       description:
         "Load Turtle from a collective's pod into its knowledge graph. Only the collective's own agent may " +
-        "do this, and only for documents under the collective's depots/ or confrontations/. Give one .ttl " +
+        "do this, and only for documents under the collective's snapshots and confrontations: collective/snapshots/ and " +
+        "collective/confrontations/ beside a collective.ttl, depots/ and confrontations/ beside a config.ttl. Give one .ttl " +
         "document, or a folder to load every .ttl under it. Each document replaces its own named graph, so " +
         "ingesting again after a change is safe. Markdown and other files are not loaded: their Turtle " +
         "sidecar is what enters the graph.",
       inputSchema: {
-        collective: z.string().url().describe("The collective's address: its config.ttl, or its IRI (…/config.ttl#name)."),
-        url: z.string().url().describe("A .ttl document, or a folder ending in /, under depots/ or confrontations/."),
+        collective: z.string().url().describe("The collective's address: its collective.ttl (config.ttl before), or its IRI (…/collective.ttl#name)."),
+        url: z.string().url().describe("A .ttl document, or a folder ending in /, under the collective's snapshots or confrontations."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },

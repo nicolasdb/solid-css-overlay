@@ -10,7 +10,8 @@
  *
  * - Ingest: only the collective's agent (`sc:agent`, or `hs:agent` in an older
  *   config.ttl), only Turtle it can read itself under the collective's
- *   `depots/` or `confrontations/`. One named graph per resource, named by its
+ *   snapshots and confrontations (where they are depends on the layout, see
+ *   INGESTABLE). One named graph per resource, named by its
  *   URL, and replaced (PUT) on every ingest, so ingesting twice never
  *   duplicates. A collective with no agent (membership only, ADR 006 §7
  *   amended 2026-11-17) has no one to ingest as, and so no graph.
@@ -37,8 +38,25 @@ const { Parser: SparqlParser, Generator: SparqlGenerator } = require("sparqljs")
 
 const OXIGRAPH_URL = (process.env.OXIGRAPH_URL || "http://oxigraph:7878").replace(/\/$/, "");
 
-/** The folders of the collective's pod that are indexed. Members hold Read on both (ADR 006 §5). */
-const INGESTABLE = ["depots/", "confrontations/"];
+/**
+ * The folders of the collective's pod that are indexed, relative to the
+ * folder of its entry file. Members hold Read on both (ADR 006 §5).
+ *
+ * Two layouts (solid-kit ADR 006 §10, proposed 2026-12-04), told apart by the
+ * entry file's name and nothing else:
+ * - `collective.ttl`: the collective keeps everything in `collective/`, so the
+ *   pod root stays for the account and its other apps; snapshots are named in
+ *   English.
+ * - `config.ttl`: the layout before, folders at the root, `depots/`. HyperScope
+ *   keeps it (snapshots are never moved, ADR 006 §3), so it is read for good.
+ * One layout per collective, never both: a collective.ttl collective's
+ * `depots/` is someone else's folder.
+ */
+const INGESTABLE = {
+  collective: ["collective/snapshots/", "collective/confrontations/"],
+  root: ["depots/", "confrontations/"],
+};
+const ENTRY_FILES = { "collective.ttl": "collective", "config.ttl": "root" };
 
 /** One ingest call never walks more than this; a larger folder is ingested in parts. */
 const MAX_INGEST = 500;
@@ -52,6 +70,7 @@ const READER_TTL_MS = 60 * 1000;
 
 const NS = {
   rdf: "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+  owl: "http://www.w3.org/2002/07/owl#",
   foaf: "http://xmlns.com/foaf/0.1/",
   acl: "http://www.w3.org/ns/auth/acl#",
   ldp: "http://www.w3.org/ns/ldp#",
@@ -142,19 +161,40 @@ function readCollectiveConfig(quads, configUrl, expected) {
     throw refusal(`${configUrl}: sc:feature sc:Sharing needs exactly one sc:agent, found ${agents.length}.`);
   }
 
-  return { configUrl, group, root: new URL("./", configUrl).href, roster: rosters[0], agent: agents[0] || null, sharing, vocabulary: legacy ? "hs" : "sc" };
+  const fileName = new URL(configUrl).pathname.split("/").pop();
+  const layout = ENTRY_FILES[fileName] || "root";
+  return { configUrl, group, root: new URL("./", configUrl).href, layout, roster: rosters[0], agent: agents[0] || null, sharing, vocabulary: legacy ? "hs" : "sc" };
 }
 
 /**
- * The collective from its address: its IRI (`…/config.ttl#hyperscope`, what a
- * member's `org:memberOf` holds) or the config document's URL.
+ * Where a forwarding note sends a reader: after a collective moves to
+ * collective.ttl, its old config.ttl holds only
+ * `<config.ttl#name> owl:sameAs <collective.ttl#name>` (ADR 006 §10), so old
+ * invitations and members not yet moved still arrive. Null when the document
+ * is not one: a single owl:sameAs from the asked subject (or the only subject)
+ * and no collective declared.
  */
-async function loadCollective(address, fetchFn) {
+function forwardingTarget(quads, expected) {
+  const declares = quads.some((q) => q.predicate.value === NS.rdf + "type" && /Collective$/.test(q.object.value));
+  if (declares) return null;
+  const links = quads.filter((q) => q.predicate.value === NS.owl + "sameAs" && (!expected || q.subject.value === expected));
+  const targets = [...new Set(links.map((q) => q.object.value))];
+  return targets.length === 1 ? targets[0] : null;
+}
+
+/**
+ * The collective from its address: its IRI (`…/collective.ttl#mom-team`, or
+ * `…/config.ttl#hyperscope` in the layout before; what a member's
+ * `org:memberOf` holds) or the entry document's URL. A forwarding note is
+ * followed once, never a chain: a second hop would be a loop or a pod
+ * pointing a reader somewhere it never moved to.
+ */
+async function loadCollective(address, fetchFn, hops = 0) {
   let url;
   try {
     url = new URL(address);
   } catch {
-    throw refusal(`"${address}" is not an address. Give the collective's config.ttl address.`);
+    throw refusal(`"${address}" is not an address. Give the collective's collective.ttl (or config.ttl) address.`);
   }
   const expected = url.hash ? url.href : null;
   url.hash = "";
@@ -167,12 +207,18 @@ async function loadCollective(address, fetchFn) {
     if (err.statusCode === 401) throw err;
     throw refusal(`Could not read the collective's config at ${configUrl}: ${err.message}`);
   }
+  const forward = forwardingTarget(quads, expected);
+  if (forward) {
+    if (hops > 0) throw refusal(`${configUrl} forwards again to ${forward}: a collective is followed one move only.`);
+    const moved = await loadCollective(forward, fetchFn, hops + 1);
+    return { ...moved, movedFrom: expected || configUrl };
+  }
   return readCollectiveConfig(quads, configUrl, expected);
 }
 
 /** The folders of this collective that are indexed, as full URLs. */
 function ingestableFolders(collective) {
-  return INGESTABLE.map((f) => collective.root + f);
+  return INGESTABLE[collective.layout].map((f) => collective.root + f);
 }
 
 /* ── Who may read the graph ──────────────────────────────────────────── */
@@ -342,8 +388,8 @@ async function queryGraph({ collective: address, query }, identity) {
   const fetchFn = identity.session.fetch;
   const collective = await loadCollective(address, fetchFn);
   if (!collective.agent) {
-    // Only the agent's ingest fills the graph, and what it loads (depots/,
-    // confrontations/) is what a pull writes, which needs Sharing. Answering
+    // Only the agent's ingest fills the graph, and what it loads (snapshots,
+    // confrontations) is what a pull writes, which needs Sharing. Answering
     // would read the roster and every member's profile to end on "can read
     // none of" or an empty table: say why there is nothing instead.
     throw refusal(
@@ -440,6 +486,7 @@ module.exports = {
   NS,
   readCollectiveConfig,
   loadCollective,
+  ingestableFolders,
   authorizeReader,
   forgetReaders,
   checkQuery,
