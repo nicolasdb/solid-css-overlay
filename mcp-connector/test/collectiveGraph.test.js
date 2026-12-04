@@ -217,3 +217,63 @@ test("graph_ingest by the agent of an sc: collective and of an hs: one loads the
     global.fetch = realFetch;
   }
 });
+
+/* ── Layouts (solid-kit ADR 006 §10, proposed 2026-12-04) ───────────────── */
+
+const ENTRY = ROOT + "collective.ttl";
+const NOTE = `@prefix owl: <http://www.w3.org/2002/07/owl#> . <#fab> owl:sameAs <collective.ttl#fab> .`;
+
+// A pod serving any set of documents by URL.
+function podOf(docs) {
+  const asked = [];
+  const fetchFn = async (url, init = {}) => {
+    asked.push(`${init.method || "GET"} ${url}`);
+    if (!(url in docs)) return new Response("", { status: 404 });
+    return new Response(docs[url], { status: 200, headers: { "content-type": "text/turtle" } });
+  };
+  return { fetchFn, asked, identity: (webId) => ({ webId, session: { fetch: fetchFn } }) };
+}
+
+test("a collective.ttl collective keeps its snapshots in collective/", async () => {
+  const p = podOf({ [ENTRY]: configs.sc });
+  const c = await graph.loadCollective(ENTRY + "#fab", p.fetchFn);
+  assert.equal(c.group, ENTRY + "#fab");
+  assert.equal(c.layout, "collective");
+  assert.deepEqual(graph.ingestableFolders(c), [ROOT + "collective/snapshots/", ROOT + "collective/confrontations/"]);
+});
+
+test("a config.ttl collective keeps the layout before: depots/ at the root", async () => {
+  const c = await load("sc");
+  assert.equal(c.layout, "root");
+  assert.deepEqual(graph.ingestableFolders(c), [ROOT + "depots/", ROOT + "confrontations/"]);
+});
+
+test("a collective.ttl collective's depots/ is not ingested: one layout per collective", async () => {
+  const p = podOf({ [ENTRY]: configs.sc });
+  await assert.rejects(
+    graph.ingest({ collective: ENTRY, url: ROOT + "depots/" }, p.identity(AGENT)),
+    /Only documents under .*collective\/snapshots\//
+  );
+});
+
+test("a forwarding note in config.ttl leads to collective.ttl, once", async () => {
+  const p = podOf({ [CONFIG]: NOTE, [ENTRY]: configs.sc });
+  const c = await graph.loadCollective(CONFIG + "#fab", p.fetchFn);
+  assert.equal(c.group, ENTRY + "#fab");
+  assert.equal(c.movedFrom, CONFIG + "#fab");
+  assert.equal(c.layout, "collective");
+});
+
+test("a forwarding note that forwards again is refused", async () => {
+  const again = `@prefix owl: <http://www.w3.org/2002/07/owl#> . <#fab> owl:sameAs <config.ttl#fab> .`;
+  const p = podOf({ [CONFIG]: NOTE, [ENTRY]: again });
+  await assert.rejects(graph.loadCollective(CONFIG + "#fab", p.fetchFn), /followed one move only/);
+});
+
+test("a document that declares a collective is never read as a forwarding note", async () => {
+  const both = configs.sc + `\n@prefix owl: <http://www.w3.org/2002/07/owl#> . <#fab> owl:sameAs <collective.ttl#fab> .`;
+  const p = podOf({ [CONFIG]: both, [ENTRY]: configs.scMembershipOnly });
+  const c = await graph.loadCollective(CONFIG + "#fab", p.fetchFn);
+  assert.equal(c.group, CONFIG + "#fab");
+  assert.equal(c.movedFrom, undefined);
+});
