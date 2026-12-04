@@ -93,6 +93,20 @@ collective's own choices, so another collective's copy can be compared
 against this reference. Each procedure carries its version in its title;
 how a copy learns it is behind is [open](#open).
 
+## Creation v1.3, 2026-12-03
+
+From the `mom-team` run on pod.mapsofmaking.org (log: mapsofmaking/vps-infra
+`docs/reference/mom-team-practice-log.md`). The common agent is **advised
+before `config.ttl`**: not required, but most of a collective's functions
+will run through it, and changing it after the first share makes every
+member share again. `creation.md`: question 4 says so; the membership half
+gets a row "no common agent yet" (You → New agent, then "May act for you")
+before the draft; when the agent exists, the first `config.ttl` already
+declares `sc:feature sc:Sharing` and `sc:agent`, so it is not replaced
+later. Membership only stays a choice. `SKILL.md` names v1.3; procedures
+unchanged. Re-upload the skill to claude.ai after merge (a `.skill` zip with
+both files).
+
 ## Skill v2.2 and creation v1.2, 2026-11-28
 
 From practice: OpenFab and Syntonie set up as collectives on

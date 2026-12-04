@@ -12,7 +12,7 @@ lues à chaque session et modifiées seulement par cérémonie (couche 2).
 
 Changements depuis la v2.1 (v2.2, pratique OpenFab et Syntonie du
 2026-11-28) : le profil d'une personne ou d'un compte se lit avec son
-**profil étendu** (étape 2) ; `creation.md` v1.2 pose ses questions avant le
+**profil étendu** (étape 2) ; `creation.md` v1.3 pose ses questions avant le
 brouillon et ne fait jamais téléverser de gabarit.
 
 Changements depuis la v2 (v2.1) : les termes du protocole se lisent en `sc:`
