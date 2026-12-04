@@ -299,7 +299,9 @@ check(/skin\.css/.test(await w.content()), "welcome: the root page is ours (link
 check((await w.textContent("#server-host")) === new URL(base).host, "welcome: the header names this server's host");
 check(!/example\.org/.test(await w.innerText("body")) && !(await w.$$eval("a[href*=\"example.org\"]", (a) => a.length)), "welcome: no placeholder host or link a visitor sees");
 const signUp = await w.$eval("#registration-link", (a) => ({ text: a.textContent.trim(), href: a.href }));
-check(backoffice ? signUp.text === "Start here" && signUp.href === backoffice : signUp.text === "Create an account",
+// ?start=signup opens the backoffice on its sign-up form (#66).
+const startHref = backoffice ? Object.assign(new URL(backoffice), { search: "?start=signup" }).href : null;
+check(backoffice ? signUp.text === "Start here" && signUp.href === startHref : signUp.text === "Create an account",
   `welcome: the first button is ${backoffice ? "Start here, to the backoffice" : "the server's own sign-up"} (got "${signUp.text}" ${signUp.href})`);
 const descriptor = await (await w.request.get(`${base}/.well-known/css/provider.json`)).json();
 check((descriptor.apps?.backoffice?.url || "") === backoffice, `provider.json: apps.backoffice is ${backoffice || "absent"}`);
