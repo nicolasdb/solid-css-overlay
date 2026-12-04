@@ -4,7 +4,25 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
-## Unreleased
+## 7.3.0-11 — 2026-12-04
+
+- **Connector: a collective's new layout is read beside the old one** (#69,
+  solid-kit ADR 006 §10, proposed). An entry file named `collective.ttl`
+  keeps the collective's folders under `collective/`; `graph_ingest` and
+  `graph_query` then use `collective/snapshots/` and
+  `collective/confrontations/`. A `config.ttl` keeps `depots/` and
+  `confrontations/` at the root. One layout per collective, told by the
+  entry file's name. A `config.ttl` holding only
+  `<#name> owl:sameAs <collective.ttl#name>` is a forwarding note left by a
+  move: followed once, never a chain.
+
+- **Welcome: "Start here" opens the backoffice on its sign-up form** (#68,
+  #66). The link carries `?start=signup`; a backoffice that does not know it
+  shows Sign in, as before. One click less for a newcomer.
+
+- **`creation.md` v1.3** (#67, mom-team practice run on pod.mapsofmaking.org):
+  the common agent is advised before the collective's description, and the
+  first description declares Sharing.
 
 - **`collectif` skill v2.2, `creation.md` v1.2** (#64), from the OpenFab
   and Syntonie practice run: profiles read with their extended profile;
