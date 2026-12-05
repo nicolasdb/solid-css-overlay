@@ -4,9 +4,9 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
-## Unreleased
+## 7.3.0-12 — 2026-12-05
 
-- **Consent: the logo no longer leads home** (pick-webid too). During an OIDC
+- **Consent: the logo no longer leads home** (#73; pick-webid too). During an OIDC
   interaction (`/.account/oidc/…`) the top-left mark is plain branding, not a
   link to the server home, which abandoned the sign-in the app started. Other
   pages keep the link. The login page is unchanged (its address does not say
