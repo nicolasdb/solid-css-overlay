@@ -6,6 +6,11 @@ images (`.github/workflows/build.yml`).
 
 ## Unreleased
 
+- **Consent: the logo no longer leads home** (pick-webid too). During an OIDC
+  interaction (`/.account/oidc/…`) the top-left mark is plain branding, not a
+  link to the server home, which abandoned the sign-in the app started. Other
+  pages keep the link. The login page is unchanged (its address does not say
+  whether an interaction is running).
 - **Consent: agents fold when the person's card is on another host** (#71).
   The page also reads `<pod>/profile/about.ttl` for each pod of this server
   among the listed WebIDs, and counts `<listed> acl:delegates <listed>` there,

@@ -21,7 +21,7 @@
        query on every change, here and in welcome/index.html: static assets are cached
        for a day, and stock CSS uses ?v=7, which a browser never fetches again. -->
   <link rel="stylesheet" href="<%= baseUrl -%>.well-known/css/styles/skin.css?v=2" type="text/css">
-  <link rel="stylesheet" href="<%= baseUrl -%>.well-known/css/styles/main.css?v=2" type="text/css">
+  <link rel="stylesheet" href="<%= baseUrl -%>.well-known/css/styles/main.css?v=3" type="text/css">
   <script type="text/javascript" src="<%= baseUrl -%>.well-known/css/scripts/util.js?v=7"></script>
   <!-- A .md file's page re-rendered like the backoffice preview (solid-kit doc-view).
        Inert on login/consent/account pages: it links doc-view.css itself, only
@@ -35,7 +35,7 @@
   <!-- INSTANCE: the mark (any SVG drawn with currentColor or the classes main.css
        colours), the name, and the home link's label. -->
   <header>
-    <a href="<%= baseUrl %>" aria-label="Back to your pod home">
+    <a href="<%= baseUrl %>" id="brand-home" aria-label="Back to your pod home">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4"></rect><circle cx="16" cy="16" r="8"></circle><circle cx="16" cy="16" r="2.5"></circle></svg>
     </a>
     <div>
@@ -43,6 +43,21 @@
       <div class="brand-sub"><%= new URL(baseUrl).host %></div>
     </div>
   </header>
+  <!-- During an OIDC interaction (consent, pick-webid: /.account/oidc/…) the mark is
+       plain branding: a link home abandons the sign-in the app started, which a person
+       reads as "back" (seen on pod.syntonie.be consent). Done here, blocking and before
+       paint, because the server renders the same header for every page. The login page
+       is not covered: its address is the same with or without an interaction. -->
+  <script>
+    (function () {
+      var a = document.getElementById("brand-home");
+      if (!a || location.pathname.indexOf("/.account/oidc/") < 0) return;
+      var s = document.createElement("span");
+      s.className = "brand-plain";
+      while (a.firstChild) s.appendChild(a.firstChild);
+      a.parentNode.replaceChild(s, a);
+    })();
+  </script>
   <main>
     <%- htmlBody %>
   </main>

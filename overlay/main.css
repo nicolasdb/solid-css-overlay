@@ -61,7 +61,8 @@ body > header {
   padding: 24px 0 20px;
   border-bottom: 1px solid var(--border);
 }
-body > header > a { display: inline-flex; border-radius: var(--radius-lg); }
+body > header > a,
+body > header > .brand-plain { display: inline-flex; border-radius: var(--radius-lg); }
 .brand-mark { width: 32px; height: 32px; display: block; }
 .brand-mark rect { fill: var(--accent); }
 .brand-mark circle { fill: none; stroke: var(--accent-contrast); stroke-width: 2; }
