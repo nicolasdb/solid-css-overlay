@@ -1,5 +1,7 @@
 # Handoff: pod.nicolasdb.eu moves from pocpod0 to the image
 
+*Journal: a dated brief for one move, kept as it was written. The current procedure is the README's "Updating an instance".*
+
 **Status 2026-10-27: done, the cutover held** on `7.2.0-10-rc.1`. Left:
 step 6 (pocpod0#4 merged and deployed, then the new volumes in the nightly
 backup).

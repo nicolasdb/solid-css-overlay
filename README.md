@@ -5,14 +5,15 @@ with our identity pages baked in, published as an image a collective runs
 without building anything:
 
 ```
-solidproject/community-server:7.2.0            stock, unpatched
-  └─ ghcr.io/nicolasdb/solid-css-overlay:7.2.0-1
+solidproject/community-server:7.3.0            stock, one upstream fix (css-patches/)
+  └─ ghcr.io/nicolasdb/solid-css-overlay:7.3.0-13
        the pages (welcome, log in, sign up, consent, account, create pod, .md),
-       the "pod" skin, a secure config, pods as subdomains, PodNameGuard
+       the "pod" skin, a secure config, pods as subdomains, three components
+       (pod-name-guard, account-admin, login-hint)
          └─ an instance: compose.yml + .env + overlay/ (its skin and words)
 ```
 
-plus `ghcr.io/nicolasdb/solid-mcp-connector:7.2.0-1`, the MCP connector an
+plus `ghcr.io/nicolasdb/solid-mcp-connector:7.3.0-13`, the MCP connector an
 instance runs next to it for its agents.
 
 Every instance stays a plain Solid server: a WebID from another provider works
@@ -30,7 +31,7 @@ there, only without this overlay's extras.
 | **The welcome page** | Ours, or the vertical's from its design-system repo, put at the root at every start (`start/welcome.js`). |
 | **The root is public read only** | The root `.acl` written on first start (`overlay/root/.acl`) lets the public read the root, not write to it. Stock gives the public Read, Write, Append and Control there. First start only: an older instance fixes its own, [`docs/root-acl.md`](docs/root-acl.md). |
 | **The README a new pod starts with** | Ours: what is in the pod, what is public, how sharing and agents work, no Databrowser. Or the vertical's, from the same repo. |
-| **CSS itself** | Untouched, with one temporary exception. Files are added where stock CSS already looks (`templates/`), plus one config and three components (solid-kit ADR 012 says why the second). |
+| **CSS itself** | Untouched, with one temporary exception. Files are added where stock CSS already looks (`templates/`), plus one config and three components (solid-kit ADR 012 says why the second, ADR 016 why the third). |
 | **One upstream fix, until CSS releases it** | CSS 7.3.0 stops every hour or so when it cleans up expired login sessions (CSS issue #2297). The image replaces one stock file with the upstream fix (PR #2298), nothing more: [`css-patches/`](css-patches/), [solid-kit ADR 014](https://github.com/nicolasdb/solid-kit/blob/main/docs/adr/014-temporary-upstream-patch-css-lock-wrapper.md). It goes away with the first CSS release that has the fix. Check a server: `docker exec <container> cmp /opt/css-patches/2297-lock-wrapper/LockingResourceStore.js /community-server/dist/storage/LockingResourceStore.js` prints nothing when the fix is live. |
 
 `config/suffix.json` keeps pods as folders (`https://<server>/<name>/`), for an
@@ -59,7 +60,7 @@ applied to one VPS, step by step.
    own look lives in another repo (step 8). One checkout per function, named
    after the instance (Maps of Making: `mom-pods`, `/srv/mom-pods`).
    ```sh
-   git clone --branch v7.2.0-9 https://github.com/nicolasdb/solid-css-overlay /srv/<instance>
+   git clone --branch v<version> https://github.com/nicolasdb/solid-css-overlay /srv/<instance>   # the latest release, e.g. v7.3.0-13
    cd /srv/<instance>/instance-template
    cp .env.example .env                       # every value; the comments say what
    mkdir -p mcp-connector && echo '{}' > mcp-connector/identities.json && touch mcp-connector/.env
@@ -130,7 +131,7 @@ ADR 010). Apps read the WebID's `solid:oidcIssuer`, fetch this, and offer what
 it lists; stock CSS has no such file, which means "nothing beyond Solid".
 
 ```json
-{ "software": "solid-css-overlay", "version": "7.2.0-9", "layout": "subdomain",
+{ "software": "solid-css-overlay", "version": "7.3.0-13", "layout": "subdomain",
   "capabilities": { "account": { "path": "/.account/" },
                     "onboard": { "path": "/onboard/" },
                     "connector": { "url": "https://mcp.pod.example.org/" } } }
@@ -276,7 +277,7 @@ included, and no app could read a pod's root. Checked against the image,
 One command on the VPS, from 7.2.0-11:
 
 ```sh
-/srv/<instance>/instance-template/update.sh 7.3.0-3
+/srv/<instance>/instance-template/update.sh <version>     # e.g. 7.3.0-13
 ```
 
 `instance-template/update.sh` checks first and changes nothing if a check
@@ -393,6 +394,6 @@ The skin audit (contrast, complete slot set) lives in solid-kit:
 | `start/` | the image's entrypoint: writes `provider.json`, `pod-layout.js`, the email sender, the admin route and the welcome page, then runs stock CSS |
 | `gateway-caddy/` | Caddy + the OVH DNS module, for the wildcard certificate |
 | `docs/` | `admin/` (account admin: tutorial, how-to, reference, explanation), `collectives/` (a collective's own account, WebID on its domain, pod), `faq.md` (sign-in lifetimes, consent), install briefs for one VPS (`handoff-mapsofmaking.md`, `handoff-pocpod0.md`) |
-| `ROADMAP.md` | planned features: the account manager page, the right to erasure |
+| `ROADMAP.md` | planned features: self-service erasure (the right to erasure), smaller items, what the next stock CSS (8.0) will ask |
 | `mcp-connector/` | the connector's source and image |
 | `skills/css-instance/` | the method, for Claude Code; never required |

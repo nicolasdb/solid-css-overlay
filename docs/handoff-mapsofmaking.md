@@ -1,5 +1,7 @@
 # Handoff: install solid-css-overlay on the Maps of Making VPS
 
+*Journal: a dated brief for one install, kept as it was written. The current procedure is the README's "Install from scratch".*
+
 A brief for a Claude Code session on Nicolas's computer, the only place that
 reaches the VPS (`ssh mom`). It applies the README's "Install from scratch" to
 this one VPS. Read the README section first; this file only adds what is
