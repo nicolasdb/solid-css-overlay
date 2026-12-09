@@ -12,7 +12,9 @@ pods as subdomains). Only a **skin** (colours, fonts, mark) and the **words**
 belong to the instance, mounted from its `overlay/`. Nothing is built on the
 instance's side. Why: solid-kit ADR 009.
 
-Instance 1 is pod.nicolasdb.eu (pocpod0, folder pods, `config/suffix.json`).
+Instances: Maps of Making (`pod.mapsofmaking.org`), Syntonie (`pod.syntonie.be`) and
+pod.nicolasdb.eu (folder pods, `config/suffix.json`), which runs the image on the
+Hetzner host since it left pocpod0 on 2026-10-27 (`docs/handoff-pocpod0.md`).
 
 ## Invariants — no instance breaks these
 

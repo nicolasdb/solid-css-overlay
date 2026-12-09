@@ -1,14 +1,14 @@
 # CLAUDE.md
 
 Guidance for Claude Code working in this repository. The map of how this repo
-relates to solid-kit, pocpod0 and the instances is solid-kit's `docs/atlas.md`;
+relates to solid-kit and the instances is solid-kit's `docs/atlas.md`;
 why the image exists is solid-kit's ADR 009. This file owns facts about the
 image only.
 
 ## What this repo is
 
 The product: stock Community Solid Server + the identity-page overlay + the MCP
-connector, as two published images. An instance (Maps of Making, pod.nicolasdb.eu)
+connector, as two published images. An instance (Maps of Making, Syntonie, pod.nicolasdb.eu)
 pins a version and mounts its own `overlay/`. **A feature every instance will
 get is built here**, not in an instance.
 
@@ -29,7 +29,7 @@ implement is solid-kit's ADR 006.
 The comments explaining *what went wrong before* are the most valuable content
 in these files. Keep them when changing the code around them.
 
-Planned features (the account manager page, the right to erasure, ...) and their
+Planned features (self-service erasure, the next stock CSS, ...) and their
 agreed shape: `ROADMAP.md`. What CSS itself does and does not do with
 accounts: README, "Accounts and pods".
 

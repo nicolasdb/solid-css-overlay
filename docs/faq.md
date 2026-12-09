@@ -35,6 +35,32 @@ It does not skip anything. CSS has no "don't ask again": every interactive
 sign-in shows the choice of WebID and the consent page. Until 7.2.0-7 the
 label said "Remember this app, so it doesn't ask again", which promised that.
 
+## Why is one WebID already ticked on the consent page?
+
+On an account with several WebIDs, the consent page is also where you choose
+which one the app acts as. One is preselected:
+
+- **The WebID the app asked for.** An app that knows who is signing in sends
+  the standard OIDC `login_hint=<WebID>` (solid-kit-core does since 0.3.2).
+  The image's third component, `login-hint/`, passes it to the page, which
+  preselects it when it is one of this account's own WebIDs, compared whole.
+  Any other hint is ignored. Stock CSS ignores the hint altogether (solid-kit
+  ADR 016).
+- **Otherwise, the WebID last authorized in this browser**, which the page
+  keeps in the browser's storage.
+- On an account with one WebID, that one.
+
+Nothing is granted by the tick: you can choose another, and nothing happens
+until you press Authorize.
+
+Why the provider otherwise comes back with the last choice: CSS keeps one
+grant per sign-in session and app, bound to one WebID. Choosing another WebID
+replaces it, and nothing records "this app was accepted for that WebID". So a
+silent sign-in (no page) returns the WebID chosen last, and switching to
+another WebID of the same account shows this page once. Granting the hinted
+WebID without the page would give an app a WebID it was never accepted for
+(ADR 016).
+
 ## An agent is connected and used, but its card says "never used yet"
 
 The connector writes "last used" in batches, at most once every 5 minutes
