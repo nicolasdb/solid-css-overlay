@@ -167,8 +167,8 @@ const reg = await (await fetch(`${base}/.oidc/reg`, {
 const challenge = crypto.createHash("sha256").update(crypto.randomBytes(32).toString("base64url")).digest("base64url");
 const auth = `${base}/.oidc/auth?client_id=${encodeURIComponent(reg.client_id)}&redirect_uri=${encodeURIComponent("http://localhost:9/cb")}` +
   `&response_type=code&scope=openid%20webid&code_challenge=${challenge}&code_challenge_method=S256&state=s&prompt=consent`;
-const toConsent = async (p) => {
-  await p.goto(auth);
+const toConsent = async (p, extra = "") => {
+  await p.goto(auth + extra);
   await p.waitForURL(/consent/, { timeout: 15000 });
   await p.waitForFunction(() => document.querySelectorAll("#webIdList input").length > 0);
 };
@@ -188,6 +188,18 @@ await Promise.all([page.waitForURL(/localhost:9\//, { timeout: 15000 }).catch(()
 const again = await desk.newPage();
 await toConsent(again);
 check((await again.$eval("#webIdList input:checked", (i) => i.value).catch(() => null)) === chosen, "consent: the last WebID chosen is pre-selected");
+// The app's OIDC login_hint (login-hint/): preselected when the account has
+// that WebID, over the last one chosen; ignored when it does not.
+const hinted = rows.find((r) => r.value !== chosen).value;
+const withHint = await desk.newPage();
+await toConsent(withHint, `&login_hint=${encodeURIComponent(hinted)}`);
+check((await withHint.$eval("#webIdList input:checked", (i) => i.value).catch(() => null)) === hinted, "consent: the app's login_hint is pre-selected when the account has it");
+await withHint.close();
+const foreignHint = await desk.newPage();
+await toConsent(foreignHint, `&login_hint=${encodeURIComponent("https://elsewhere.invalid/profile/card#me")}`);
+check((await foreignHint.$eval("#webIdList input:checked", (i) => i.value).catch(() => null)) === chosen, "consent: a login_hint not on the account changes nothing");
+check(!(await foreignHint.content()).includes("elsewhere.invalid"), "consent: a login_hint is never shown");
+await foreignHint.close();
 
 // The account's agents apart (issue #25). An agent WebID in the account's own
 // pod links without an ownership check (CSS: the account made that pod). The

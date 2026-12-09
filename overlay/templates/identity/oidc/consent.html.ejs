@@ -2,7 +2,9 @@
     Kept from stock: every id, name and the consent flow in consent().
     Changed: copy; focus starts on the heading (#authorize is disabled at load and
     cannot take autofocus); the WebID list is sorted, labelled for reading and
-    pre-selects the WebID last authorized in this browser; client name and ID are
+    pre-selects the WebID the app asked for (OIDC login_hint, passed on as
+    loginHint by login-hint/) when the account has it, else the WebID last
+    authorized in this browser; client name and ID are
     inserted as text, not markup (stock inserts the app's own metadata as HTML).
     Added: #client-origin, where the app runs (solid-kit ADR 010, point 6);
     #agents, a closed "Your agents" list for the WebIDs another listed WebID
@@ -70,7 +72,11 @@
 
     wireButtons(controls);
 
-    const { webIds } = await fetchJson(controls.oidc.webId);
+    // The client info first: it carries the WebID the app asked for, if any.
+    const [{ webIds }, { client, loginHint }] = await Promise.all([
+      fetchJson(controls.oidc.webId),
+      fetchJson(controls.oidc.consent),
+    ]);
     if (webIds.length === 0) {
       setError('No WebIDs are assigned to this account. Edit the account to add one.');
     }
@@ -78,7 +84,13 @@
 
     let last = null;
     try { last = localStorage.getItem(LAST_WEBID_KEY); } catch { /* storage blocked */ }
-    const preselected = webIds.length === 1 ? webIds[0] : (webIds.includes(last) ? last : null);
+    // The app's login_hint (login-hint/) wins over this browser's last choice,
+    // but only when it is one of this account's own WebIDs, compared whole: the
+    // hint is whatever the app wrote, so it is never shown and never trusted
+    // further. Not one of them: the page behaves as if there were no hint.
+    const preselected = webIds.length === 1 ? webIds[0]
+      : webIds.includes(loginHint) ? loginHint
+      : webIds.includes(last) ? last : null;
 
     // List WebIDs on page, grouped by pod, the pod's own card first; the
     // account's agents apart, in a closed list (issue #25).
@@ -105,7 +117,6 @@
       box.open = agents.has(preselected);
     }
 
-    const { client } = await fetchJson(controls.oidc.consent);
     const origin = clientOrigin(client.client_id);
     showClientOrigin(origin);
     showClientInfo(origin ? 'Calls itself' : 'Calls itself (unchecked)', client.client_name);

@@ -1,7 +1,8 @@
 {
   "@context": [
     "https://linkedsoftwaredependencies.org/bundles/npm/@solid/community-server/^7.0.0/components/context.jsonld",
-    "https://linkedsoftwaredependencies.org/bundles/npm/@solid-css-overlay/pod-name-guard/^1.0.0/components/context.jsonld"
+    "https://linkedsoftwaredependencies.org/bundles/npm/@solid-css-overlay/pod-name-guard/^1.0.0/components/context.jsonld",
+    "https://linkedsoftwaredependencies.org/bundles/npm/@solid-css-overlay/login-hint/^1.0.0/components/context.jsonld"
   ],
   "import": [
     "css:config/app/init/initialize-intro.json",
@@ -39,7 +40,7 @@
   "@graph": [
     {
       "comment": [
-        "The image's default: stock css:config/file.json, with five changes. Everything else is stock.",
+        "The image's default: stock css:config/file.json, with six changes. Everything else is stock.",
         "1. Pods are subdomains (alice.example.org), not folders (example.org/alice/). Decided for every NEW",
         "   instance (2026-10-14). NEVER switch an instance that already has folder pods: with the file backend,",
         "   subdomain mode reads data/alice/ as alice.example.org and moves the root to data/www/, so every",
@@ -62,8 +63,43 @@
         "5. Accounts can be listed and deleted from the server's own terminal (stock CSS cannot):",
         "   identity/handler/account-admin.json, written at every start by start/admins.js with a fresh token",
         "   only the container can read. Route /.account/admin/accounts/; tool scripts/admin.sh (account-admin/",
-        "   and admin/ in this repo, solid-kit ADR 012)."
+        "   and admin/ in this repo, solid-kit ADR 012).",
+        "6. The consent page knows which WebID the app asked for (OIDC login_hint): the Override below."
       ]
+    },
+    {
+      "comment": [
+        "The consent page's GET answer also carries the app's OIDC login_hint, when it is an http(s) URL",
+        "(login-hint/ in this repo). The page preselects that WebID only if the signed-in account has it;",
+        "the person still presses Authorize. Stock wires ClientInfoHandler as an unnamed node inside",
+        "ConsentHandler (identity/handler/routing/oidc/consent.json), so the whole handler list is",
+        "overridden: redeclaring ConsentHandler would APPEND, and stock's GET handler, first, would win.",
+        "The POST branch is stock's, restated. A CSS bump checks consent.json still has this shape."
+      ],
+      "@id": "urn:solid-server:overlay:ConsentHandlerLoginHint",
+      "@type": "Override",
+      "overrideInstance": { "@id": "urn:solid-server:default:ConsentHandler" },
+      "overrideParameters": {
+        "@type": "WaterfallHandler",
+        "handlers": [
+          {
+            "@type": "MethodFilterHandler",
+            "methods": [ "GET" ],
+            "source": {
+              "@type": "LoginHintClientInfoHandler",
+              "providerFactory": { "@id": "urn:solid-server:default:IdentityProviderFactory" }
+            }
+          },
+          {
+            "@type": "MethodFilterHandler",
+            "methods": [ "POST" ],
+            "source": {
+              "@type": "ConsentHandler",
+              "providerFactory": { "@id": "urn:solid-server:default:IdentityProviderFactory" }
+            }
+          }
+        ]
+      }
     },
     {
       "comment": "util/identifiers/subdomain.json, restated rather than imported so the generator can be wrapped.",

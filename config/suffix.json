@@ -1,5 +1,8 @@
 {
-  "@context": "https://linkedsoftwaredependencies.org/bundles/npm/@solid/community-server/^7.0.0/components/context.jsonld",
+  "@context": [
+    "https://linkedsoftwaredependencies.org/bundles/npm/@solid/community-server/^7.0.0/components/context.jsonld",
+    "https://linkedsoftwaredependencies.org/bundles/npm/@solid-css-overlay/login-hint/^1.0.0/components/context.jsonld"
+  ],
   "import": [
     "css:config/app/init/initialize-intro.json",
     "css:config/app/main/default.json",
@@ -42,8 +45,43 @@
         "(util/identifiers/suffix.json, never switched on an existing instance, see instance.json), and no",
         "PodNameGuard, whose hostname rule would refuse names such instances already use (nicolas_claude).",
         "The welcome page is the root container index.html here too: written once, on first start, with",
-        "the image's root .acl (public read only, overlay/root/.acl, docs/root-acl.md)."
+        "the image's root .acl (public read only, overlay/root/.acl, docs/root-acl.md).",
+        "The consent page's login_hint (login-hint/) is wired the same as in instance.json."
       ]
+    },
+    {
+      "comment": [
+        "The consent page's GET answer also carries the app's OIDC login_hint, when it is an http(s) URL",
+        "(login-hint/ in this repo). The page preselects that WebID only if the signed-in account has it;",
+        "the person still presses Authorize. Stock wires ClientInfoHandler as an unnamed node inside",
+        "ConsentHandler (identity/handler/routing/oidc/consent.json), so the whole handler list is",
+        "overridden: redeclaring ConsentHandler would APPEND, and stock's GET handler, first, would win.",
+        "The POST branch is stock's, restated. A CSS bump checks consent.json still has this shape."
+      ],
+      "@id": "urn:solid-server:overlay:ConsentHandlerLoginHint",
+      "@type": "Override",
+      "overrideInstance": { "@id": "urn:solid-server:default:ConsentHandler" },
+      "overrideParameters": {
+        "@type": "WaterfallHandler",
+        "handlers": [
+          {
+            "@type": "MethodFilterHandler",
+            "methods": [ "GET" ],
+            "source": {
+              "@type": "LoginHintClientInfoHandler",
+              "providerFactory": { "@id": "urn:solid-server:default:IdentityProviderFactory" }
+            }
+          },
+          {
+            "@type": "MethodFilterHandler",
+            "methods": [ "POST" ],
+            "source": {
+              "@type": "ConsentHandler",
+              "providerFactory": { "@id": "urn:solid-server:default:IdentityProviderFactory" }
+            }
+          }
+        ]
+      }
     },
     {
       "comment": [

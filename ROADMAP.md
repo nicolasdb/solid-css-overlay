@@ -75,6 +75,9 @@ image will need, no work before a release candidate:
 - `pod-name-guard`: depend on `^8`, rebuild (its stage already uses the stock
   image's Node); check `IdentifierGenerator` and `BadRequestHttpError` are
   still exported;
+- `login-hint`: the same, and check `ClientInfoHandler` and its wiring in
+  `identity/handler/routing/oidc/consent.json` (both configs override the
+  whole `ConsentHandler` list);
 - `config/instance.json`: the `^8.0.0` context, and the authorization imports,
   which 8.0 reorganises around `@solidlab/policy-engine`;
 - every replaced template, against 8.0's (its alpha's create-pod still lacks

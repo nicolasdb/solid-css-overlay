@@ -1,4 +1,4 @@
-# Every PR, every push to main and every tag: the guard's and the
+# Every PR, every push to main and every tag: the components' and the
 # connector's tests, the image built, and the smoke run against that image in
 # both pod layouts. Once per commit: a PR branch runs through pull_request
 # only (it ran twice, push and pull_request, until 7.2.0-11). A change to
@@ -41,6 +41,10 @@ jobs:
 
       - name: account-admin tests
         working-directory: account-admin
+        run: npm ci && npm test
+
+      - name: login-hint tests
+        working-directory: login-hint
         run: npm ci && npm test
 
       - name: mcp-connector tests
