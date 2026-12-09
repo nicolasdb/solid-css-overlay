@@ -4,6 +4,19 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
+## Unreleased
+
+- **Consent: the WebID the app asks for is preselected** (`login-hint/`, a
+  third component). An app that sends the standard OIDC `login_hint=<WebID>`
+  on the authorization request gets that WebID preselected on the consent
+  page, over the one this browser chose last, but only when it is one of the
+  signed-in account's WebIDs, compared whole. Any other hint, or none, and the
+  page behaves as before. Nothing is granted for it: the person still presses
+  Authorize. The hint is never shown. `LoginHintClientInfoHandler` extends
+  stock `ClientInfoHandler` and adds `loginHint` (an http(s) URL only) to
+  its answer; both configs wire it with an `Override` of the stock
+  `ConsentHandler` list. Smoke checks both cases.
+
 ## 7.3.0-12 — 2026-12-05
 
 - **Consent: the logo no longer leads home** (#73; pick-webid too). During an OIDC

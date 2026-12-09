@@ -24,12 +24,13 @@ there, only without this overlay's extras.
 |---|---|
 | **Pods are subdomains** | `https://<name>.<server host>/`, WebID `https://<name>.<server host>/profile/card#me`. The default for every new instance. |
 | **Pod names are checked** | `PodNameGuard` (`pod-name-guard/`) refuses, with a 400 the form shows, a name that cannot be a hostname (`open_fab`, 64+ characters, a hyphen at either end) and reserved names (`www`, `mcp`, `api`, …: `config/instance.json`). CSS alone checks only that the name is not empty. The form runs the same check first. |
+| **The app can say which WebID it wants** | An app that sends the standard OIDC `login_hint=<WebID>` gets that WebID preselected on the consent page, when it is one of the signed-in account's WebIDs (`login-hint/`). Any other hint changes nothing, and nothing is granted for it: the person still presses Authorize. Stock CSS ignores the hint. |
 | **Accounts can be listed and deleted** | From the server's terminal: `scripts/admin.sh` opens a TUI that lists every account, then sorts, filters, selects and deletes them with their pods. The pod names come free again. Stock CSS does neither. [`docs/admin/`](docs/admin/README.md) |
 | **Authentication is stock** | DPoP and Bearer only. pocpod0's `UnsecureWebIdExtractor` is not in the image. |
 | **The welcome page** | Ours, or the vertical's from its design-system repo, put at the root at every start (`start/welcome.js`). |
 | **The root is public read only** | The root `.acl` written on first start (`overlay/root/.acl`) lets the public read the root, not write to it. Stock gives the public Read, Write, Append and Control there. First start only: an older instance fixes its own, [`docs/root-acl.md`](docs/root-acl.md). |
 | **The README a new pod starts with** | Ours: what is in the pod, what is public, how sharing and agents work, no Databrowser. Or the vertical's, from the same repo. |
-| **CSS itself** | Untouched, with one temporary exception. Files are added where stock CSS already looks (`templates/`), plus one config and two components (solid-kit ADR 012 says why the second). |
+| **CSS itself** | Untouched, with one temporary exception. Files are added where stock CSS already looks (`templates/`), plus one config and three components (solid-kit ADR 012 says why the second). |
 | **One upstream fix, until CSS releases it** | CSS 7.3.0 stops every hour or so when it cleans up expired login sessions (CSS issue #2297). The image replaces one stock file with the upstream fix (PR #2298), nothing more: [`css-patches/`](css-patches/), [solid-kit ADR 014](https://github.com/nicolasdb/solid-kit/blob/main/docs/adr/014-temporary-upstream-patch-css-lock-wrapper.md). It goes away with the first CSS release that has the fix. Check a server: `docker exec <container> cmp /opt/css-patches/2297-lock-wrapper/LockingResourceStore.js /community-server/dist/storage/LockingResourceStore.js` prints nothing when the fix is live. |
 
 `config/suffix.json` keeps pods as folders (`https://<server>/<name>/`), for an
@@ -362,6 +363,7 @@ POD_LAYOUT=suffix test/try-local.sh 3124             # folder pods
 POD_LAYOUT=suffix node test/smoke.mjs http://localhost:3124 test/shots/suffix
 (cd pod-name-guard && npm ci && npm test)
 (cd account-admin && npm ci && npm test)
+(cd login-hint && npm ci && npm test)
 (cd mcp-connector && npm ci && npm test)
 scripts/check-overrides.sh                           # stock templates we replace, unchanged?
 ```
@@ -382,6 +384,7 @@ The skin audit (contrast, complete slot set) lives in solid-kit:
 | `skins/pod/` | the default skin |
 | `pod-name-guard/` | component 1: pod names that make valid hostnames |
 | `account-admin/` | component 2: list accounts, delete one with its pods (solid-kit ADR 012) |
+| `login-hint/` | component 3: the consent page's client info plus the app's OIDC `login_hint`, to preselect that WebID |
 | `admin/admin.js`, `scripts/admin.sh` | the account admin's terminal tool, and its launcher on an instance |
 | `upstream-baseline.sha256`, `scripts/check-overrides.sh` | the stock templates `overlay/` replaces, hashed |
 | `test/` | `try-local.sh` (runs the image) + `smoke.mjs` (a real browser, both layouts) |

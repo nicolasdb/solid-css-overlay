@@ -5,8 +5,9 @@
 #
 # Nothing in CSS is patched, with one temporary exception (css-patches/,
 # solid-kit ADR 014). The image only adds files where stock CSS already
-# looks for them (templates/), one config, and two components (PodNameGuard,
-# and AccountAdminHandler: solid-kit ADR 012) with its terminal tool (admin/).
+# looks for them (templates/), one config, and three components (PodNameGuard,
+# AccountAdminHandler: solid-kit ADR 012, with its terminal tool admin/, and
+# LoginHintClientInfoHandler).
 ARG CSS_VERSION=7.3.0
 
 # PodNameGuard, built and tested in the stock image it will run in, so on the
@@ -41,6 +42,19 @@ COPY account-admin/src ./src
 COPY account-admin/test ./test
 RUN npm test
 
+# login-hint, the third component: the consent page's GET answer plus the
+# app's OIDC login_hint. Built and tested the same way, in the same stock image.
+FROM solidproject/community-server:${CSS_VERSION} AS hint
+WORKDIR /hint
+COPY login-hint/package.json login-hint/package-lock.json ./
+RUN --mount=type=secret,id=npm_ca,required=false \
+    if [ -f /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi; \
+    npm ci --no-audit --no-fund
+COPY login-hint/tsconfig.json ./
+COPY login-hint/src ./src
+COPY login-hint/test ./test
+RUN npm test
+
 FROM solidproject/community-server:${CSS_VERSION}
 WORKDIR /community-server
 
@@ -68,6 +82,8 @@ COPY --from=guard /guard/package.json node_modules/@solid-css-overlay/pod-name-g
 COPY --from=guard /guard/dist node_modules/@solid-css-overlay/pod-name-guard/dist
 COPY --from=admin /admin/package.json node_modules/@solid-css-overlay/account-admin/package.json
 COPY --from=admin /admin/dist node_modules/@solid-css-overlay/account-admin/dist
+COPY --from=hint /hint/package.json node_modules/@solid-css-overlay/login-hint/package.json
+COPY --from=hint /hint/dist node_modules/@solid-css-overlay/login-hint/dist
 RUN mkdir -p /opt/css-resolve/@solid && ln -s /community-server /opt/css-resolve/@solid/community-server
 ENV NODE_PATH=/opt/css-resolve
 

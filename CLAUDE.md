@@ -16,8 +16,8 @@ CSS is never patched, with one temporary exception: `css-patches/` carries
 upstream PR #2298 on CSS 7.3.0 (the hourly lock crash, solid-kit ADR 014),
 and goes with the first CSS release that has it. The build refuses any other
 stock file. The image adds files where stock CSS looks for them
-(`templates/`), one config, and two components: `pod-name-guard/` and
-`account-admin/` (solid-kit ADR 012). Adding another is a decision to write
+(`templates/`), one config, and three components: `pod-name-guard/`,
+`account-admin/` (solid-kit ADR 012) and `login-hint/`. Adding another is a decision to write
 down (an ADR in solid-kit), not a commit: every component is code to carry
 across every CSS release, and every CSS bump checks each of them.
 
@@ -36,8 +36,8 @@ accounts: README, "Accounts and pods".
 ## Commands
 
 See README, "Working on the image". The gate before a tag: both smoke runs
-green and their screenshots looked at, `pod-name-guard`, `account-admin` and
-`mcp-connector` tests, `scripts/check-overrides.sh`.
+green and their screenshots looked at, `pod-name-guard`, `account-admin`,
+`login-hint` and `mcp-connector` tests, `scripts/check-overrides.sh`.
 
 ## Rules that are easy to break
 

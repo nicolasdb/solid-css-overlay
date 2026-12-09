@@ -31,7 +31,7 @@ jobs:
           gh issue create --title "$title" --body "$(printf '%s\n' \
             "1. \`docker pull solidproject/community-server:$latest\`" \
             "2. \`scripts/check-overrides.sh solidproject/community-server:$latest\`: merge every template it flags into overlay/, then \`--rebaseline\`." \
-            "3. \`ARG CSS_VERSION=$latest\` in the Dockerfile, \`@solid/community-server\` in pod-name-guard/package.json and account-admin/package.json; rebuild, smoke both layouts." \
+            "3. \`ARG CSS_VERSION=$latest\` in the Dockerfile, \`@solid/community-server\` in pod-name-guard/, account-admin/ and login-hint/package.json, and check login-hint's ConsentHandler override against stock consent.json; rebuild, smoke both layouts." \
             "4. CHANGELOG \`## $latest-1\`, tag \`v$latest-1\`.")"
 
   # Ahead of a release: the overlay built on stock's unreleased images, with
