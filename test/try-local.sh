@@ -44,6 +44,7 @@ args=(-d --name "$name" -v "$work/data:/data"
 [ -n "${COMPOSE_PROFILES:-}" ] && args+=(-e "COMPOSE_PROFILES=$COMPOSE_PROFILES")
 [ -n "${MCP_PUBLIC_BASE:-}" ] && args+=(-e "MCP_PUBLIC_BASE=$MCP_PUBLIC_BASE")
 [ -n "${BACKOFFICE_URL:-}" ] && args+=(-e "BACKOFFICE_URL=$BACKOFFICE_URL")
+[ -n "${INTEGRATOR_URL:-}" ] && args+=(-e "INTEGRATOR_URL=$INTEGRATOR_URL")
 # Mail and invitations (invite/): SMTP_* make start/email.js build the sender, and with it the invite route;
 # a sink on the host is reached as host.docker.internal.
 for v in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS EMAIL_FROM INVITE_CORS_ORIGINS INVITE_PER_HOUR; do

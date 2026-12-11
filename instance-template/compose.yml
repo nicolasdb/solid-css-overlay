@@ -35,6 +35,7 @@ services:
       # gateway rate-limits /.account/.
       - OPEN_REGISTRATION=${OPEN_REGISTRATION:-}
       - BACKOFFICE_URL=${BACKOFFICE_URL:-}
+      - INTEGRATOR_URL=${INTEGRATOR_URL:-}
       # Invitations by email (invite/), on only when the mail below is set: the
       # origins of the backoffices that may call POST /.account/invite/ (comma-
       # separated, https://host, no path), and how many invitations one

@@ -68,6 +68,22 @@ if (backoffice) {
   }
 }
 
+// The ideas board members are sent to after joining (the integrator, hyperscope
+// docs/plans/integrator.md): listed for the backoffice to link, never called.
+// https only, like the backoffice.
+const integrator = (env.INTEGRATOR_URL || "").trim();
+if (integrator) {
+  let url = null;
+  try {
+    url = new URL(integrator);
+  } catch {}
+  if (url && url.protocol === "https:") {
+    descriptor.apps = { ...descriptor.apps, integrator: { url: url.href } };
+  } else {
+    console.warn(`[solid-css-overlay] INTEGRATOR_URL ignored: not an https:// address (${integrator})`);
+  }
+}
+
 // The invitation endpoint (invite/, docs/adr-drafts/invite-by-email.md): listed
 // only when start/invites.js turns it on, which is when mail can be sent. An
 // absolute URL: the app that calls it is on another origin.
@@ -90,4 +106,5 @@ write(
     `window.podLayout = ${JSON.stringify(layout)};\n`
 );
 console.log(`[solid-css-overlay] ${descriptor.version}, ${layout} pods, offers: ${Object.keys(capabilities).join(", ")}` +
-  (descriptor.apps ? `, backoffice ${descriptor.apps.backoffice.url}` : ""));
+  (descriptor.apps?.backoffice ? `, backoffice ${descriptor.apps.backoffice.url}` : "") +
+  (descriptor.apps?.integrator ? `, ideas board ${descriptor.apps.integrator.url}` : ""));
