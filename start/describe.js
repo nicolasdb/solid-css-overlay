@@ -68,7 +68,7 @@ if (backoffice) {
   }
 }
 
-// The ideas board members are sent to after joining (the integrator, hyperscope
+// The ideas board members are sent to after joining (HyperActive, hyperquest.html; hyperscope
 // docs/plans/integrator.md): listed for the backoffice to link, never called.
 // https only, like the backoffice.
 const integrator = (env.INTEGRATOR_URL || "").trim();

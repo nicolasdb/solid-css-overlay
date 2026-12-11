@@ -157,8 +157,8 @@ it lists; stock CSS has no such file, which means "nothing beyond Solid".
   an app is waiting for the sign-in). A welcome page an instance mounts from
   its design-system repo gets neither: it names its apps itself.
 - `apps.integrator` is listed only with `INTEGRATOR_URL` set (https):
-  `"apps": { "integrator": { "url": "https://hypers.example.org/integrator.html" } }`.
-  The backoffice links a member there ("Open the ideas board") once they have joined; nothing calls it.
+  `"apps": { "integrator": { "url": "https://hypers.example.org/hyperquest.html" } }`.
+  The backoffice links a member there ("Open the ideas board", which is HyperActive, `hyperquest.html`, the Hypers ideas board) once they have joined; nothing calls it.
 - `invite` is listed only when the instance can send mail (`SMTP_HOST` set):
   `"invite": { "endpoint": "https://pod.example.org/.account/invite/" }`, an
   absolute URL. See "Invite a person by email" below. No entry, no invitation
@@ -396,7 +396,7 @@ POD_LAYOUT=suffix node test/smoke.mjs http://localhost:3124 test/shots/suffix
 # The invite journey runs only with mail: start the sink, then both servers with
 #   SMTP_HOST=127.0.0.1 SMTP_PORT=2587 SMTP_USER=u SMTP_PASS=p EMAIL_FROM=smoke@example.org
 #   INVITE_CORS_ORIGINS=http://localhost:<port> BACKOFFICE_URL=https://backoffice.invalid/
-#   INTEGRATOR_URL=https://ideas.invalid/integrator.html TRY_NETWORK=host
+#   INTEGRATOR_URL=https://ideas.invalid/hyperquest.html TRY_NETWORK=host
 # and each smoke run with SMOKE_SINK=http://127.0.0.1:2599. Without SMOKE_SINK it is skipped.
 node test/smtp-sink.mjs &
 (cd pod-name-guard && npm ci && npm test)

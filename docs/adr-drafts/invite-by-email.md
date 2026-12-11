@@ -8,6 +8,8 @@ A collective owner, signed in to a backoffice on another origin of the same site
 
 The contract with the backoffice (hyperscope `docs/plans/integrator.md`, "The contract between chunks 2 and 3") is fixed: `POST /.account/invite/` with `{ email, collective }`, answers 201 `{ webId, pod }`, 400, 401, 403, 409 `{ "error": "exists" }`, 429, and `provider.json` offering `"invite": { "endpoint": "<absolute URL>" }` only on an instance that can send mail.
 
+The ideas board a member is sent to after joining (`apps.integrator`, `INTEGRATOR_URL`) is now HyperActive, `hyperquest.html`, the Hypers ideas board; the env name and the provider.json key keep their old name because they are contracts.
+
 ## Decision
 
 A fourth component, `invite/`, with one `InviteHandler`, a plain HTTP handler placed in `BaseHttpHandler` in front of the identity provider (an `Override` of its list, written at start by `start/invites.js`). It checks, in this order and before writing anything: the `css-account` cookie names an account (401), the request's Origin is in `INVITE_CORS_ORIGINS` (403), the body is JSON with a well-formed email and an https URL on this server (400), the account owns a pod whose root the collective URL lies inside (403, compared on the pod root's trailing slash, so a look-alike host prefix does not match), the address has no login yet (409), the collective is under its hourly limit (429, `INVITE_PER_HOUR`, default 20, counted per pod root, in memory).
