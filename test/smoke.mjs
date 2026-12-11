@@ -397,6 +397,67 @@ await shot(w, "12-forgot");
   check(again.status < 300, `account admin: pod name "${doomed}" can be taken again (${again.status} ${again.json.message || ""})`);
 }
 
+// The invite journey (invite/): needs an instance started with mail, pointing at test/smtp-sink.mjs,
+// and INVITE_CORS_ORIGINS holding this base's origin (the page below is the "backoffice").
+//   node test/smtp-sink.mjs & SMTP_HOST=host.docker.internal SMTP_PORT=2587 SMTP_USER=u SMTP_PASS=p \
+//     EMAIL_FROM=smoke@example.org INVITE_CORS_ORIGINS=http://localhost:3123 test/try-local.sh 3123
+//   SMOKE_SINK=http://127.0.0.1:2599 BACKOFFICE_URL=https://backoffice.invalid/ node test/smoke.mjs ...
+const sink = process.env.SMOKE_SINK;
+if (sink) {
+  const provider = await (await fetch(`${base}/.well-known/css/provider.json`)).json();
+  check(provider.invite?.endpoint === `${base}/.account/invite/`, `invite: provider.json offers ${base}/.account/invite/ (got ${JSON.stringify(provider.invite)})`);
+  await fetch(`${sink}/mails`, { method: "DELETE" });
+  // A quiet page of the signed-in context (the main one may be mid-redirect): asks from this origin.
+  const owner = await desk.newPage();
+  await owner.goto(`${base}/.well-known/css/provider.json`);
+  // The signed-in owner of the pod "nicolas", asking from the page (its origin is in INVITE_CORS_ORIGINS).
+  const inviteBody = (to, where) => ({ email: to, collective: `${podUrl(where)}collective/collective.ttl` });
+  const ask = (body, cookie = true) => owner.evaluate(async ([url, payload, credentials]) => {
+    const res = await fetch(url, { method: "POST", credentials, headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  }, [`${base}/.account/invite/`, body, cookie ? "include" : "omit"]);
+  const invitee = `invited-${Date.now()}@example.org`;
+  check((await ask(inviteBody(invitee, "nicolas"), false)).status === 401, "invite: no cookie, 401");
+  check((await ask(inviteBody(invitee, "someone-elses"))).status === 403, "invite: a pod the account does not own, 403");
+  check((await ask({ email: "nope", collective: inviteBody(invitee, "nicolas").collective })).status === 400, "invite: a bad email, 400");
+  const made = await ask(inviteBody(invitee, "nicolas"));
+  check(made.status === 201 && made.json?.pod === podUrl(invitee.split("@")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-")), `invite: 201 with the new pod (${made.status} ${JSON.stringify(made.json)})`);
+  const again = await ask(inviteBody(invitee, "nicolas"));
+  check(again.status === 409 && again.json?.error === "exists", `invite: the same address again, 409 exists (${again.status})`);
+  const mails = await (await fetch(`${sink}/mails`)).json();
+  check(mails.length === 1 && mails[0].to.includes(invitee), `invite: one mail, to the invitee (${mails.length})`);
+  const link = (mails[0]?.raw.match(/https?:\/\/[^\s"<>]+\/\.account\/login\/password\/reset\/\?[^\s"<>]+/) || [""])[0].replace(/&amp;/g, "&");
+  check(Boolean(link) && !/password=|passphrase=/.test(link), "invite: the mail holds one link to the reset page, with no password in it");
+  // Open the link as the invitee: a fresh browser context, no cookie of the owner's.
+  const guest = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const gp = await guest.newPage();
+  const gotoBackoffice = [];
+  await guest.route(/backoffice\.invalid/, (route) => { gotoBackoffice.push(route.request().url()); return route.fulfill({ status: 200, contentType: "text/html", body: "<title>backoffice</title><p>backoffice stand-in</p>" }); });
+  await gp.goto(link);
+  await submitReady(gp).catch(() => {});
+  await shot(gp, "20-invite-choose-passphrase");
+  const chosen = "invited-pass-123";
+  await gp.fill("#password", chosen);
+  await gp.fill("#confirmPassword", chosen);
+  await gp.click("button[type=submit]");
+  if (backoffice) {
+    await gp.waitForURL(/backoffice\.invalid/, { timeout: 8000 }).catch(() => {});
+    const landed = new URL(gp.url());
+    check(landed.host === new URL(backoffice).host && landed.searchParams.get("collective") === inviteBody(invitee, "nicolas").collective,
+      `invite: after choosing a passphrase the person lands on the backoffice with ?collective= (${gp.url()})`);
+    await shot(gp, "21-invite-backoffice");
+  } else {
+    await gp.waitForSelector("#response-partial:not(.hidden)");
+    await shot(gp, "21-invite-done");
+  }
+  const { controls: guestControls } = await (await fetch(`${base}/.account/`, { headers: { accept: "application/json" } })).json();
+  const loginRes = await fetch(guestControls.password.login, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: invitee, password: chosen }) });
+  check(loginRes.status < 300, `invite: the person logs in with the passphrase she chose (${loginRes.status})`);
+  const reuse = (await fetch(guestControls.password.reset, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ recordId: new URL(link).searchParams.get("rid"), password: "second-use-1" }) })).status;
+  check(reuse >= 400, `invite: the link works once (second use ${reuse})`);
+  await guest.close();
+}
+
 check(pageErrors.length === 0, `no script errors in the pages${pageErrors.length ? `: ${pageErrors.join(" | ")}` : ""}`);
 await browser.close();
 
