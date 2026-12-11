@@ -1,7 +1,8 @@
 <%# Override of CSS 7.2.0 identity/password/reset.html.ejs (upstream-baseline.sha256).
     Every id, name and script line is stock, plus one thing: a link from an invitation (invite/) carries
     ?collective=<URL>; once the password is set, the person is sent to the instance's backoffice with
-    that same parameter (provider.json apps.backoffice.url), where the collective opens.  -%>
+    that same parameter (provider.json apps.backoffice.url), where the collective opens; the heading
+    then reads "Choose your passphrase".  -%>
 <div id="input-partial">
   <h1>Choose a new passphrase</h1>
   <form method="post" id="mainForm">
@@ -40,6 +41,8 @@
     const params = new URLSearchParams(location.search);
     const recordId = params.get('rid');
     const collective = params.get('collective');
+    // An invited person never had a passphrase: "new" would read as a reset they did not ask for.
+    if (collective) document.querySelector('#input-partial h1').textContent = 'Choose your passphrase';
 
     addPostListener(async() => {
       validatePasswordConfirmation('password');
