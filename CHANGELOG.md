@@ -4,6 +4,16 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
+## Unreleased
+
+- **Invite a person by email** (`invite/`, a fourth component, only with
+  `SMTP_HOST`). `POST /.account/invite/` with `{email, collective}` from a
+  backoffice allowed by `INVITE_CORS_ORIGINS`: creates the account, a login
+  with a random password and a pod, mails one set-password link (7 days, once),
+  then the person lands on the backoffice with `?collective=`. Limit
+  `INVITE_PER_HOUR` (default 20) per collective. `provider.json` gains
+  `invite.endpoint`. Draft ADR: `docs/adr-drafts/invite-by-email.md`.
+
 ## 7.3.0-13 — 2026-12-09
 
 - **Consent: the WebID the app asks for is preselected** (`login-hint/`, a
