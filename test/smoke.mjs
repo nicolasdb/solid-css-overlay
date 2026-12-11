@@ -446,8 +446,8 @@ if (sink) {
   if (backoffice) {
     await gp.waitForURL(/backoffice\.invalid/, { timeout: 8000 }).catch(() => {});
     const landed = new URL(gp.url());
-    check(landed.host === new URL(backoffice).host && landed.searchParams.get("collective") === inviteBody(invitee, "nicolas").collective,
-      `invite: after choosing a passphrase the person lands on the backoffice with ?collective= (${gp.url()})`);
+    check(landed.host === new URL(backoffice).host && landed.searchParams.get("collective") === inviteBody(invitee, "nicolas").collective && landed.searchParams.get("start") === "signin",
+      `invite: after choosing a passphrase the person lands on the backoffice with ?collective= and ?start=signin (${gp.url()})`);
     await shot(gp, "21-invite-backoffice");
   } else {
     await gp.waitForSelector("#response-partial:not(.hidden)");

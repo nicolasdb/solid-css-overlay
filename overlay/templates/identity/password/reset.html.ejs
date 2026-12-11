@@ -2,7 +2,7 @@
     Every id, name and script line is stock, plus one thing: a link from an invitation (invite/) carries
     ?collective=<URL>; once the password is set, the person is sent to the instance's backoffice with
     that same parameter (provider.json apps.backoffice.url), where the collective opens; the heading
-    then reads "Choose your passphrase".  -%>
+    then reads "Choose your passphrase", and the backoffice is opened with ?start=signin.  -%>
 <div id="input-partial">
   <h1>Choose a new passphrase</h1>
   <form method="post" id="mainForm">
@@ -55,6 +55,8 @@
           const descriptor = await (await fetch('/.well-known/css/provider.json')).json();
           const backoffice = new URL(descriptor.apps.backoffice.url);
           backoffice.searchParams.set('collective', collective);
+          // They have an account now: the backoffice opens on Sign in, not on Create your account.
+          backoffice.searchParams.set('start', 'signin');
           location.assign(backoffice.href);
         } catch (error) {}
       }
