@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   AccountStore,
@@ -253,8 +253,13 @@ export class InviteHandler extends HttpHandler {
     this.sent.set(podRoot, recent);
   }
 
+  /** The address, hashed: it becomes a file name in the data volume, and an address may hold any character. */
+  private key(email: string): string {
+    return createHash('sha256').update(email).digest('hex');
+  }
+
   private async pendingOf(email: string): Promise<Pending | undefined> {
-    return await this.args.pendingStorage.get(email) as Pending | undefined;
+    return await this.args.pendingStorage.get(this.key(email)) as Pending | undefined;
   }
 
   private async make(email: string, collective: string, pending?: Pending): Promise<[number, Record<string, string>]> {
@@ -265,7 +270,7 @@ export class InviteHandler extends HttpHandler {
       // The password is random and goes nowhere: only the link sets one.
       const loginId = await this.createLogin(email, accountId);
       state = { accountId, loginId };
-      await this.args.pendingStorage.set(email, state);
+      await this.args.pendingStorage.set(this.key(email), state);
     }
     const { podUrl, webId } = await this.podFor(email, state.accountId);
 
@@ -278,7 +283,7 @@ export class InviteHandler extends HttpHandler {
       this.logger.error(`Invite mail failed: ${error instanceof Error ? error.message : String(error)}`);
       throw new Refusal(502, { error: 'mail' });
     }
-    await this.args.pendingStorage.delete(email);
+    await this.args.pendingStorage.delete(this.key(email));
     this.logger.info(`Invited a new member to ${podUrl}`);
     return [ 201, { webId, pod: podUrl }];
   }
