@@ -68,6 +68,13 @@ if (backoffice) {
   }
 }
 
+// The invitation endpoint (invite/, docs/adr-drafts/invite-by-email.md): listed
+// only when start/invites.js turns it on, which is when mail can be sent. An
+// absolute URL: the app that calls it is on another origin.
+if (env.SMTP_HOST && env.CSS_BASE_URL) {
+  descriptor.invite = { endpoint: new URL(".account/invite/", env.CSS_BASE_URL.replace(/\/?$/, "/")).href };
+}
+
 const write = (path, text) => {
   try {
     fs.writeFileSync(path, text);

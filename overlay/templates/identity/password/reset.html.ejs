@@ -1,5 +1,7 @@
 <%# Override of CSS 7.2.0 identity/password/reset.html.ejs (upstream-baseline.sha256).
-    Copy only: every id, name and script line is stock.  -%>
+    Every id, name and script line is stock, plus one thing: a link from an invitation (invite/) carries
+    ?collective=<URL>; once the password is set, the person is sent to the instance's backoffice with
+    that same parameter (provider.json apps.backoffice.url), where the collective opens.  -%>
 <div id="input-partial">
   <h1>Choose a new passphrase</h1>
   <form method="post" id="mainForm">
@@ -35,13 +37,24 @@
 
     setRedirectClick('response-login-link', controls.html.password.login);
 
-    const recordId = new URLSearchParams(location.search).get('rid');
+    const params = new URLSearchParams(location.search);
+    const recordId = params.get('rid');
+    const collective = params.get('collective');
 
     addPostListener(async() => {
       validatePasswordConfirmation('password');
       await postJsonForm(controls.password.reset, false, (json) => Object.assign(json, { recordId }));
       setVisibility('input-partial', false);
       setVisibility('response-partial', true);
+      if (collective) {
+        // Quietly stay on this page if the instance has no backoffice: the login button is there.
+        try {
+          const descriptor = await (await fetch('/.well-known/css/provider.json')).json();
+          const backoffice = new URL(descriptor.apps.backoffice.url);
+          backoffice.searchParams.set('collective', collective);
+          location.assign(backoffice.href);
+        } catch (error) {}
+      }
     });
   })();
 </script>
