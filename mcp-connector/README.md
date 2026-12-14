@@ -39,8 +39,9 @@ scoped WAC access on the containers the agent should touch.
 confrontation) and a member's agent follows (contribution), written against
 this connector's tools; `skills/collectif/` is the generic skill that loads
 them. Both moved here from solid-kit on 2026-10-16, so they ship with the
-connector they call. Deferred next step: [`docs/collective-pipeline.md`](docs/collective-pipeline.md)
-(pull as code, any file format, triggered by CSS webhooks).
+connector they call. The pull itself now runs as code for collectives in the
+new layout ("A collective's pull", below); what is next:
+[`docs/collective-pipeline.md`](docs/collective-pipeline.md).
 
 ## Use directly (Node)
 
@@ -99,6 +100,119 @@ that moment. The query is parsed and regenerated before it is sent; `SERVICE`
 and updates are refused, because `SERVICE` escapes the dataset restriction.
 `scripts/verify-collective-graph.js` pins all of it against a throwaway
 local Oxigraph (usage in its header).
+
+### A collective's pull
+
+`src/collectivePull.js`, `src/snapshot.js`, `src/pullScheduler.js`:
+[`procedures/procedure-pull.md`](procedures/procedure-pull.md) steps 0 to 6
+as code, acting as the collective's agent (`sc:agent`), with no model in the
+path (solid-kit ADR 006 §8). Built for collectives in the new layout only
+(entry file `collective.ttl`, ADR 006 §10). A `config.ttl` collective stops
+at step 0 ("layout before: pull stays manual until the collective moves") and
+nothing is written.
+
+What a pass does:
+
+- **0.** Loads the collective. Stops, writing nothing, when it declares no
+  agent or no `sc:feature sc:Sharing`, when it is in the layout before, when
+  a property is given in both `sc:` and `hs:`, or when the identity is not
+  its `sc:agent`.
+- **1.** Needs `collective/snapshots/` to exist (the agent never creates the
+  collective's structure). Reads the roster and
+  `collective/snapshots/sources.ttl`, creating it when absent.
+- **2.** Lists the inbox (`ldp:inbox`) and reads each item not yet processed.
+  Only `as:Announce` items count, and nothing in the inbox is ever written
+  or deleted. An `as:target` must name this collective: its IRI, its former
+  address (the same fragment in `config.ttl` in the same folder), or an IRI
+  its description declares `owl:sameAs`. Anything else is
+  `not-for-this-collective`. An actor on the roster, or declared by a listed
+  member with `acl:delegates`, makes `as:object` a followed source, credited
+  to the member. Any other actor waits as `pending-human`. Either way the
+  announcement is marked processed. A re-share of the same folder links its
+  announcement to the existing source.
+- **3.** For each followed source: `member-removed` when the roster no longer
+  lists the member, `member-left` when the member's profile (extended
+  profile included) no longer declares `org:memberOf` the collective. An
+  unreadable profile is reported, and the source is pulled as before.
+- **4.** Lists each followed folder, going down only into listed, readable
+  subfolders. A file URL is its own element. A file's key is the listing's
+  `modified` and `size`, or else a HEAD's ETag. An unchanged key means
+  nothing is read. A changed key means a GET of the raw bytes and a SHA-256:
+  - Same hash as the last snapshot: only the key is updated.
+  - Otherwise: the bytes go to
+    `collective/snapshots/<nick>/<file-slug>/<YYYY-MM-DDTHHMM>/<original name>`
+    with the source's `Content-Type`, then `provenance.ttl`, last.
+
+  Both PUTs carry `If-None-Match: *`, so an existing resource is never
+  overwritten (a 412 is reported). `sources.ttl` is updated after each file,
+  with `If-Match`.
+- **5.** 401/403 on a source: `access-revoked`; 404: `source-gone`; a file
+  missing from the listing: `removed-at-source`. None of these is retried.
+  A 401 first triggers one re-login and retry, because client-credentials
+  tokens expire after about 10 minutes.
+- **6.** Returns the report below.
+
+**Read receipts**: one per member file whose bytes are actually read (a GET
+of the file), in that member's `access-log/`. The member's pod is the
+`pim:storage` their profile declares, when the file is inside it: a member
+shares one folder, so walking up from the file would stop at the first
+folder the agent cannot read. Listing a folder, a HEAD and
+reading a public profile write none, so an unchanged folder leaves no trace.
+A failed receipt is counted in the report and journaled, and never fails
+the pull.
+
+**Interrupted snapshots**: before a snapshot is written, the file's entry in
+`sources.ttl` gets `sc:pendingSnapshot <folder>`, cleared once
+`provenance.ttl` is written. The next pass checks only those folders:
+
+- a complete one is adopted;
+- one holding the file but no `provenance.ttl` is reported once as
+  `interrupted-snapshot`, and never completed or deleted;
+- an empty one is forgotten.
+
+**Terms written** (`sc:` = `https://w3id.org/solid-collective/vocab#`, ADR
+006 §10's English names, reserved, not yet in `vocab.ttl`): `source`,
+`member`, `status`, `announcement`, `processed`, `element`, `file`,
+`lastKey`, `lastSnapshot`, `sourceKey`, `declaredBy` (read), `via`. Not
+in §10's table, new here: `sc:sha256`, `sc:pendingSnapshot`, and the
+statuses `pulled`, `pending-human` and `not-for-this-collective`. A
+`sources.ttl` written by hand in `hs:` and French is read too. A subject
+that gives one property under both names stops the pass.
+
+**Triggers**: the `collective_pull` tool (argument: the collective's address)
+runs a pass for the identity calling it. The schedule runs one every
+`COLLECTIVE_PULL_INTERVAL_MS` for each collective listed in
+`COLLECTIVE_PULL_COLLECTIVES`, as the loaded identity whose WebID is that
+collective's `sc:agent` (none: logged once, skipped). Both share one lock per
+collective: a second caller gets the running pass's report. Each pass logs
+one line of counts.
+
+**The report** is the input of the notifier still to come; fields are only
+added, never renamed. In code, `onPullReport(callback)` and
+`lastReport(address)` (`src/pullScheduler.js`) give it:
+
+```js
+{
+  collective, agent,              // IRIs
+  startedAt, finishedAt,          // ISO times
+  stopped: null | { step, reason },
+  announcements: {
+    processed,                    // count, this pass
+    pendingHuman: [{ announcement, actor, object, reason }],
+    notForThisCollective: [{ announcement, actor, object, target }],
+  },
+  newSnapshots: [{ member /* nick */, memberWebId, sourceFile, snapshotFolder, file, contentType, size, sha256 }],
+  unchanged,                      // files whose key or bytes had not changed
+  statusChanges: [{ source, member, file? /* a file's status */, from, to, at, reason }],
+  anomalies: [{ kind, message, ...context }],  // key-absent, interrupted-snapshot, too-large, snapshot-exists, member-without-nick, ...
+  notes: [{ kind, message, ...context }],      // not errors: former-address, snapshot-recovered
+  receipts: { written, failed },
+}
+```
+
+Not built yet ([`docs/collective-pipeline.md`](docs/collective-pipeline.md)):
+derived text (B), the webhook trigger (C), the settle delay of ADR 006 §3,
+`as:Undo`, the notifier.
 
 ### Who am I
 
@@ -259,6 +373,9 @@ Env vars (`mcp-connector/.env`, never committed):
 | `ALLOWED_HOSTS` | unset | Required once `HOST=0.0.0.0`. Live value: `solid-mcp.nicolasdb.eu,mcp-connector:3939,mcp-connector` — public hostname **first**, the compose healthcheck reads element 0. |
 | `AUDIT_LOG_PATH` | `/app/audit/journal.jsonl` | Inside the container, on the `mcp-audit` named volume. |
 | `AUDIT_LOG_MAX_BYTES` | `10485760` (10 MiB) | Active file rotates to a single `.1` backup past this size. |
+| `COLLECTIVE_PULL_COLLECTIVES` | unset | Comma-separated collective addresses (`…/collective.ttl` or its IRI) this connector pulls on a schedule. Unset: no scheduled pull (the `collective_pull` tool still works). |
+| `COLLECTIVE_PULL_INTERVAL_MS` | `300000` | Time between scheduled passes; `0` switches the schedule off. Rejected at startup if not a whole number. |
+| `COLLECTIVE_PULL_MAX_BYTES` | `52428800` (50 MiB) | Files larger than this are reported, not snapshotted. Rejected at startup if not a positive integer. |
 
 File/volume/path facts:
 - `identities.json` — server-authored on the VPS (excluded from `make
