@@ -5,6 +5,12 @@
  * Kept in one small function so a UMA/ODRL backend can replace it later
  * (solid-kit ADR 002, amendment 2026-11-26).
  *
+ * The same reading answers "does M still declare org:memberOf the
+ * collective?" (memberDeclares), which the pull checks before each pass
+ * (ADR 006 §2). A tier-1 profile keeps that triple in the extended profile
+ * too, so reading the card alone would mark a member who never left as
+ * member-left, which only a new announcement undoes.
+ *
  * A tier-1 WebID profile (on the owner's own domain, e.g.
  * https://id.openfab.be/profile/card#me) is a static file no app can write,
  * so the backoffice writes acl:delegates in an extended profile in the pod
@@ -54,9 +60,20 @@ async function readDocument(url, fetchFn) {
  * itself cannot be read or parsed (the caller treats that as "no").
  */
 async function memberDelegatesTo(member, agent, fetchFn) {
+  return memberDeclares(member, ACL_DELEGATES, agent, fetchFn);
+}
+
+/**
+ * Whether `member`'s profile, or a document it links inside its own storage
+ * (same rule as above), holds `<member> <predicate> <value>`; `value` may be
+ * a list, any one of which counts (a collective's IRI and its former one).
+ */
+async function memberDeclares(member, predicate, value, fetchFn) {
+  const wanted = Array.isArray(value) ? value : [value];
+  const holds = (quads) => objectsOf(quads, member, predicate).some((o) => wanted.includes(o));
   const profileUrl = documentOf(member);
   const profile = await readDocument(profileUrl, fetchFn);
-  if (objectsOf(profile, member, ACL_DELEGATES).includes(agent)) return true;
+  if (holds(profile)) return true;
 
   // Trailing slash, so https://pod/alice does not cover https://pod/alice-evil/.
   const storages = objectsOf(profile, member, PIM_STORAGE).map((s) => (s.endsWith("/") ? s : s + "/"));
@@ -78,7 +95,7 @@ async function memberDelegatesTo(member, agent, fetchFn) {
   const found = await Promise.all(
     [...linked].map(async (doc) => {
       try {
-        return objectsOf(await readDocument(doc, fetchFn), member, ACL_DELEGATES).includes(agent);
+        return holds(await readDocument(doc, fetchFn));
       } catch (err) {
         if (err.statusCode === 401) throw err; // the session expired: let the caller re-authenticate
         return false;
@@ -88,4 +105,4 @@ async function memberDelegatesTo(member, agent, fetchFn) {
   return found.some(Boolean);
 }
 
-module.exports = { memberDelegatesTo };
+module.exports = { memberDelegatesTo, memberDeclares };

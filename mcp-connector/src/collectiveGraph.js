@@ -163,7 +163,16 @@ function readCollectiveConfig(quads, configUrl, expected) {
 
   const fileName = new URL(configUrl).pathname.split("/").pop();
   const layout = ENTRY_FILES[fileName] || "root";
-  return { configUrl, group, root: new URL("./", configUrl).href, layout, roster: rosters[0], agent: agents[0] || null, sharing, vocabulary: legacy ? "hs" : "sc" };
+  // ldp:inbox is a link, followed as given (ADR 006 §10: never assume inbox/).
+  // Null when the description names none: the pull then reads no announcement.
+  const inbox = objectsOf(quads, group, NS.ldp + "inbox")[0] || null;
+  // Other IRIs the description itself says are this collective (owl:sameAs,
+  // either direction). The pull accepts an announcement aimed at one of them.
+  const aliases = [
+    ...objectsOf(quads, group, NS.owl + "sameAs"),
+    ...quads.filter((q) => q.predicate.value === NS.owl + "sameAs" && q.object.value === group).map((q) => q.subject.value),
+  ].filter((iri, i, all) => iri !== group && all.indexOf(iri) === i);
+  return { configUrl, group, root: new URL("./", configUrl).href, layout, roster: rosters[0], agent: agents[0] || null, sharing, inbox, aliases, vocabulary: legacy ? "hs" : "sc" };
 }
 
 /**
@@ -482,6 +491,11 @@ async function ingest({ collective: address, url }, identity) {
 
 module.exports = {
   INGESTABLE,
+  getTurtle,
+  parseTurtle,
+  objectsOf,
+  podError,
+  refusal,
   MAX_ROWS,
   NS,
   readCollectiveConfig,

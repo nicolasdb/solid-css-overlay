@@ -1,12 +1,12 @@
 # The collective's pipeline: pull as code, any format, a trigger
 
-**Status: deferred.** Written 2026-10-16, after reviewing the procedures
-against what was live. To start once the migration from pocpod0 is
-confirmed (`pocpod0/docs/design/solid-css-overlay-plan.md`): it changes the
-connector, and the connector is built here, not in pocpod0.
+**Status: A built (2026-12-14) for collectives in the new layout; B, D, C
+to come.** Written 2026-10-16, after reviewing the procedures against what was
+live.
 
-Order agreed: **A → B → D → C.** Until C, pull and confrontation still run by
-hand, from claude.ai or Hermes.
+Order agreed: **A → B → D → C.** Until C, a pull runs on the connector's own
+schedule or when asked (`collective_pull`); confrontation still runs by hand,
+from claude.ai or Hermes.
 
 ## Vocabulary
 
@@ -27,6 +27,15 @@ below applies to collectives with Sharing; for the others the pipeline stops
 at its first step, before reading anything.
 
 ## Where we are
+
+**Since 2026-12-14, A is built for collectives in the new layout**
+(`collective.ttl`, ADR 006 §10): the connector pulls as `sc:agent`, bytes
+copied as they are, any format, on a schedule (`COLLECTIVE_PULL_COLLECTIVES`)
+or through `collective_pull`. How: the README, "A collective's pull". A
+collective still on `config.ttl` (HyperScope) keeps the state described
+below until it moves.
+
+What was true before A, and still is for the layout before:
 
 - **Nothing runs on its own.** Pull and confrontation
   ([`../procedures/`](../procedures/README.md)) have only been run by hand,
@@ -73,6 +82,15 @@ That splits the collective's side in two:
   audience, and are never in members' rules.
 
 ## A. Pull as code
+
+**Built (2026-12-14), new layout only**: `src/snapshot.js` (the primitive,
+used inside the pull, not exposed as its own tool), `src/collectivePull.js`
+(steps 0 to 6), `src/pullScheduler.js` and the `collective_pull` tool. It
+writes ADR 006 §10's English terms under `sc:`, in `collective/snapshots/`.
+Not built: a pull for the layout before; the settle delay (ADR 006 §3);
+`as:Undo`.
+
+What was planned, kept as the record:
 
 A connector feature acting as `sc:agent`, with no LLM in the path:
 
