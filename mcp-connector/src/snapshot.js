@@ -69,6 +69,7 @@ async function readBytes(url, fetchFn, { maxBytes = DEFAULT_MAX_BYTES } = {}) {
     const err = new Error(`${url} is ${declared} bytes, over the pull's cap of ${maxBytes} (COLLECTIVE_PULL_MAX_BYTES).`);
     err.tooLarge = true;
     err.size = declared;
+    err.bodyRead = false; // refused on Content-Length: no byte was read
     throw err;
   }
   const buffer = Buffer.from(await res.arrayBuffer());
@@ -76,6 +77,7 @@ async function readBytes(url, fetchFn, { maxBytes = DEFAULT_MAX_BYTES } = {}) {
     const err = new Error(`${url} is ${buffer.length} bytes, over the pull's cap of ${maxBytes} (COLLECTIVE_PULL_MAX_BYTES).`);
     err.tooLarge = true;
     err.size = buffer.length;
+    err.bodyRead = true;
     throw err;
   }
   return {

@@ -153,7 +153,10 @@ What a pass does:
 - **6.** Returns the report below.
 
 **Read receipts**: one per member file whose bytes are actually read (a GET
-of the file), in that member's `access-log/`. Listing a folder, a HEAD and
+of the file), in that member's `access-log/`. The member's pod is the
+`pim:storage` their profile declares, when the file is inside it: a member
+shares one folder, so walking up from the file would stop at the first
+folder the agent cannot read. Listing a folder, a HEAD and
 reading a public profile write none, so an unchanged folder leaves no trace.
 A failed receipt is counted in the report and journaled, and never fails
 the pull.

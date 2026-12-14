@@ -288,6 +288,16 @@ test("a member's announcement, in the backoffice's exact shape, is followed and 
   assert.deepEqual(writes(w).filter((r) => r.url.startsWith(INBOX)), []);
 });
 
+test("receipts land in the member's access-log/ even when nothing above the shared folder is readable", async () => {
+  const w = momTeam();
+  w.deny.push({ prefix: J + "shared/", status: 403, when: () => !w.log[w.log.length - 1].url.startsWith(JSHARE) });
+  w.put(INBOX + "j", announce(JASON, JSHARE));
+  const report = await pull(w);
+  assert.equal(report.newSnapshots.length, 2);
+  assert.deepEqual(report.receipts, { written: 2, failed: 0 });
+  assert.equal(w.calls("POST", J + "access-log/").length, 2);
+});
+
 test("Nicolas's real announcement names the former config.ttl address: followed, with a note", async () => {
   const w = momTeam();
   w.put(

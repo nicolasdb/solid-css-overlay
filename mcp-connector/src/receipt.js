@@ -96,8 +96,12 @@ function receiptSlug(ts) {
  *
  * @returns {Promise<{url: string, status: number}>} the created receipt's URL
  */
-async function writeReadReceipt({ resourceUrl, readerLabel, readerWebId, outcome, underGrant, grantId }, session) {
-  const accessLogUrl = `${await podRootOf(resourceUrl, session.fetch)}access-log/`;
+async function writeReadReceipt({ resourceUrl, readerLabel, readerWebId, outcome, underGrant, grantId, podRoot }, session) {
+  // `podRoot`: the subject's storage when the caller already knows it from
+  // the owner's own pim:storage (the collective's pull does). The walk up
+  // ends at the first container the reader cannot read, and a member who
+  // shared one folder grants nothing above it, so the walk would find no pod.
+  const accessLogUrl = `${podRoot || (await podRootOf(resourceUrl, session.fetch))}access-log/`;
   const ts = new Date().toISOString();
   const body = JSON.stringify(
     {

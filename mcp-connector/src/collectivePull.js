@@ -50,6 +50,7 @@ const collectiveGraph = require("./collectiveGraph");
 const { listContainerDetailed } = require("./podClient");
 const { memberDelegatesTo, memberDeclares } = require("./memberDelegates");
 const { isForeignResource, writeReadReceipt } = require("./receipt");
+const { storageOfWebId } = require("./podRoot");
 const { readBytes, writeNew, DEFAULT_MAX_BYTES } = require("./snapshot");
 
 const { namedNode, literal } = N3.DataFactory;
@@ -876,12 +877,25 @@ function provenanceTurtle({ fileUrl, member, agent, at, name, key, sha, contentT
   ].join("\n");
 }
 
-async function receipt(ctx, url) {
+/**
+ * The receipt for one member file read. The member's pod is the storage
+ * their own profile declares (pim:storage, podRoot.js rule 1) when the file
+ * lies inside it: a member shares one folder, so walking up from the file
+ * meets a container the agent cannot read and finds no pod. Otherwise the
+ * walk, as for solid_read_resource.
+ */
+async function receipt(ctx, url, member) {
   const { identity } = ctx;
   try {
-    if (!(await isForeignResource(url, identity.webId, ctx.fetch))) return;
+    let podRoot = null;
+    if (member) {
+      const storage = await storageOfWebId(member, ctx.fetch).catch(() => null);
+      if (storage && url.startsWith(storage.endsWith("/") ? storage : storage + "/")) podRoot = storage;
+    }
+    const foreign = podRoot ? podRoot !== (await storageOfWebId(identity.webId, ctx.fetch)) : await isForeignResource(url, identity.webId, ctx.fetch);
+    if (!foreign) return;
     await writeReadReceipt(
-      { resourceUrl: url, readerLabel: identity.label, readerWebId: identity.webId, outcome: "read", grantId: identity.grantId },
+      { resourceUrl: url, readerLabel: identity.label, readerWebId: identity.webId, outcome: "read", grantId: identity.grantId, podRoot },
       { fetch: ctx.fetch }
     );
     ctx.report.receipts.written += 1;
@@ -932,13 +946,13 @@ async function pullFile(ctx, source, entry, where) {
     read = await readBytes(fileUrl, ctx.fetch, { maxBytes: ctx.maxBytes });
   } catch (err) {
     if (err.tooLarge) {
-      await receipt(ctx, fileUrl);
+      if (err.bodyRead) await receipt(ctx, fileUrl, where.member);
       return anomaly(ctx, "too-large", err.message, { ...details, size: err.size });
     }
     if (statusOf(err) === 404) return markRemoved();
     return anomaly(ctx, "file-unreadable", err.message, details);
   }
-  await receipt(ctx, fileUrl);
+  await receipt(ctx, fileUrl, where.member);
   const fullKey = formatKey({ ...key, etag: read.etag || key.etag });
 
   // Only when the bytes changed (ADR 006 §3).
