@@ -6,7 +6,7 @@ Status: draft, for solid-kit's decision record (the ADRs are kept there; this on
 
 A collective owner, signed in to a backoffice on another origin of the same site, wants to bring a person in by typing their email address. Stock CSS 7.3.0 cannot do it: an account is created by whoever types a password into CSS's own pages, and the only mail it sends is a reset link that lives 15 minutes, and only for a login that already exists.
 
-The contract with the backoffice (hyperscope `docs/plans/integrator.md`, "The contract between chunks 2 and 3") is fixed: `POST /.account/invite/` with `{ email, collective }`, answers 201 `{ webId, pod }`, 400, 401, 403, 409 `{ "error": "exists" }`, 429, and `provider.json` offering `"invite": { "endpoint": "<absolute URL>" }` only on an instance that can send mail.
+The contract with the backoffice is: `POST /.account/invite/` with `{ email, collective }`, answers 201 `{ webId, pod }`, 400, 401, 403, 409 `{ "error": "exists" }`, 429, and `provider.json` offering `"invite": { "endpoint": "<absolute URL>" }` only on an instance that can send mail.
 
 The ideas board a member is sent to after joining (`apps.integrator`, `INTEGRATOR_URL`) is now HyperActive, `hyperquest.html`, the Hypers ideas board; the env name and the provider.json key keep their old name because they are contracts.
 

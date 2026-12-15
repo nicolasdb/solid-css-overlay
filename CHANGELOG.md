@@ -13,6 +13,31 @@ images (`.github/workflows/build.yml`).
   then the person lands on the backoffice with `?collective=`. Limit
   `INVITE_PER_HOUR` (default 20) per collective. `provider.json` gains
   `invite.endpoint`. Draft ADR: `docs/adr-drafts/invite-by-email.md`.
+- **Connector: the collective's pull runs as code** (solid-kit ADR 006 §8,
+  `collective-pipeline.md` A). It covers collectives in the new layout only
+  (`collective.ttl`); a `config.ttl` collective stops at step 0 and nothing
+  is written. `procedure-pull.md` steps 0 to 6 run as `sc:agent`, with no
+  model in the path:
+  - announcements are read from the inbox, which is never written or
+    deleted. `as:target` must name this collective, or its former
+    `config.ttl` address;
+  - membership is checked on both sides;
+  - each followed folder is listed, and a file is read only when its key
+    changed. It is snapshotted only when its SHA-256 changed: exact bytes,
+    the source's `Content-Type`, `If-None-Match: *`, then `provenance.ttl`;
+  - errors become statuses (`access-revoked`, `source-gone`,
+    `removed-at-source`, `member-removed`, `member-left`).
+
+  It writes `collective/snapshots/sources.ttl` in ADR 006 §10's English
+  terms under `sc:`, adding `sha256`, `pendingSnapshot`, `pulled`,
+  `pending-human` and `not-for-this-collective`. One read receipt is written
+  per member file whose bytes are read; a listing writes none.
+
+  There are two triggers: the `collective_pull` tool, and an opt-in schedule
+  (`COLLECTIVE_PULL_COLLECTIVES`, `COLLECTIVE_PULL_INTERVAL_MS`, default
+  5 min). They share one lock per collective. The size cap is
+  `COLLECTIVE_PULL_MAX_BYTES` (50 MiB). The pass's report has a stable shape
+  for the notifier to come (`onPullReport`).
 
 ## 7.3.0-13 — 2026-12-09
 

@@ -48,6 +48,8 @@ const { buildOnboardRouter } = require("./onboardRouter");
 const uploadTickets = require("./uploadTickets");
 const collectiveGraph = require("./collectiveGraph");
 const profile = require("./profile");
+const { parseMaxBytes } = require("./snapshot");
+const pullScheduler = require("./pullScheduler");
 
 // Story 8.10: the ticket handed back by solid_prepare_upload must be an
 // absolute, public URL — the agent runs curl from its own shell, not from
@@ -79,6 +81,12 @@ const UPLOAD_REQUEST_TIMEOUT_MS = parsePositiveInt(
   process.env.UPLOAD_REQUEST_TIMEOUT_MS,
   290000 // 290s
 );
+
+// The collective's pull (collectivePull.js, pullScheduler.js). Parsed here so a
+// malformed value stops the boot instead of silently disabling the cap or
+// the schedule.
+const PULL_MAX_BYTES = parseMaxBytes(process.env.COLLECTIVE_PULL_MAX_BYTES);
+const PULL_SETTINGS = pullScheduler.parseSettings(process.env);
 
 const PORT = parsePort(process.env.PORT);
 const HOST = process.env.HOST || "127.0.0.1";
@@ -348,6 +356,41 @@ const SERVER_INSTRUCTIONS = [
   "collective's work, then read the documents it points to. Name the author of",
   "what you draw on.",
 ].join("\n");
+
+/**
+ * collectivePull's options for one identity: the same one-shot re-login
+ * safeHandler gives a tool call (a pass does not go through safeHandler's
+ * retry, since it turns pod answers into statuses), receipt failures into the
+ * journal, the size cap.
+ */
+function pullOptions(identity) {
+  return {
+    reauth: () => reauthIdentity(identity),
+    audit: appendAuditEntry,
+    maxBytes: PULL_MAX_BYTES,
+  };
+}
+
+/**
+ * The loaded identity acting as `webId`, for the scheduled pull. One that
+ * failed its login at boot is tried through the lazy path, as a request to
+ * its slug would be. identities.json is only read, never written.
+ */
+async function findIdentityByWebId(identities, webId) {
+  for (const identity of identities.values()) {
+    if (identity.webId === webId) return identity;
+  }
+  let configured;
+  try {
+    configured = loadIdentities();
+  } catch {
+    return null;
+  }
+  for (const [slug, id] of configured) {
+    if (id.webId === webId) return resolveIdentity(identities, slug);
+  }
+  return null;
+}
 
 function buildMcpServer(identity) {
   const server = new McpServer(
@@ -876,6 +919,30 @@ function buildMcpServer(identity) {
     }))
   );
 
+  server.registerTool(
+    "collective_pull",
+    {
+      description:
+        "Run one pass of a collective's pull now (procedure-pull.md, as code): read new as:Announce in its inbox, " +
+        "check membership on both sides, list each followed source and copy every changed file's exact bytes into " +
+        "collective/snapshots/ with its provenance.ttl. Only the collective's own agent (sc:agent) may run it, and only " +
+        "for a collective in the new layout (collective.ttl); otherwise it stops at step 0 and writes nothing. " +
+        "No file content passes through you: you get the report (JSON), listing new snapshots, status changes and " +
+        "anomalies. Each member file read leaves a receipt in that member's access log; unchanged files are not read. " +
+        "If a pass is already running for that collective, you get its report. A first pass over many files can " +
+        "outlast this call (it then times out while the pass goes on): call again later to get that pass's report.",
+      inputSchema: {
+        collective: z.string().url().describe("The collective's address: its collective.ttl, or its IRI (…/collective.ttl#name)."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    safeHandler("collective_pull", identity, "collective", async ({ collective }) => {
+      const { report, joined } = await pullScheduler.pullNow(collective, identity, pullOptions(identity));
+      const header = (joined ? "A pass was already running; its report:\n" : "") + pullScheduler.summarize(report);
+      return { content: [{ type: "text", text: `${header}\n\n${JSON.stringify(report, null, 2)}` }] };
+    })
+  );
+
   return server;
 }
 
@@ -1160,6 +1227,14 @@ async function reauthIdentity(identity) {
 
 async function main() {
   const identities = await bootIdentities();
+
+  // The scheduled pull: only for the collectives COLLECTIVE_PULL_COLLECTIVES
+  // names (pullScheduler.js). Off when none is.
+  pullScheduler.startScheduler({
+    settings: PULL_SETTINGS,
+    findIdentity: (webId) => findIdentityByWebId(identities, webId),
+    passOptions: pullOptions,
+  });
 
   const app = createMcpExpressApp({ host: HOST, allowedHosts: ALLOWED_HOSTS });
 

@@ -1,5 +1,15 @@
 # Procédure — tirer les dépôts (pull, v3)
 
+> **Pour un collectif au nouveau format (`collective.ttl`, ADR 006 §10), le pull
+> tourne désormais en code**, dans le connecteur (outil `collective_pull`, ou à
+> intervalle régulier). Ce texte en est la spécification, et le guide pour lire
+> son rapport. Le code écrit sous `collective/snapshots/`, avec les termes anglais
+> de l'ADR 006 §10 (`sc:status "followed"`…). Il copie les octets tels quels,
+> si bien qu'aucun fichier n'est plus `binaire-en-attente`. Le détail est dans la
+> section « A collective's pull » de `mcp-connector/README.md`. Pour un
+> collectif encore sur `config.ttl`, rien ne change : la procédure ci-dessous
+> s'exécute à la main.
+
 **Exécutée par** l'agent commun du collectif (`sc:agent` dans son `config.ttl`, `hs:agent` dans un ancien) :
 aujourd'hui depuis claude.ai, demain par Hermes.
 **Déclencheur** : « tire les dépôts annoncés » (ou « lance le pull »).
