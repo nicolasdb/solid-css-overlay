@@ -438,7 +438,7 @@ if (sink) {
   await gp.goto(link);
   await submitReady(gp).catch(() => {});
   await shot(gp, "20-invite-choose-passphrase");
-  check((await gp.textContent("#input-partial h1")) === "Choose your passphrase", "invite: the page asks to choose a passphrase, not a new one");
+  check((await gp.textContent("#input-partial h1")) === "Choose your passphrase" && !/\bnew\b/i.test(await gp.innerText("#input-partial")), "invite: the page asks to choose a passphrase, not a new one");
   const chosen = "invited-pass-123";
   await gp.fill("#password", chosen);
   await gp.fill("#confirmPassword", chosen);
