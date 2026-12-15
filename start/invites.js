@@ -11,7 +11,7 @@
 // the CSS bump check in the README says to compare it with http/handler/default.json.
 //
 //   INVITE_CORS_ORIGINS  comma-separated origins of the backoffices allowed to call
-//   INVITE_PER_HOUR      invitations one collective may send per hour (default 20)
+//   INVITE_PER_HOUR      invitations one account may send per hour (default 20)
 const fs = require("fs");
 
 const out = "config/identity/handler/invite.json";

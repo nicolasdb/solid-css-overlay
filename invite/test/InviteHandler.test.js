@@ -7,7 +7,7 @@ const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const {
-  BadRequestHttpError, MemoryMapStorage, ResetPasswordHandler, WrappedExpiringStorage,
+  BadRequestHttpError, ConflictHttpError, MemoryMapStorage, ResetPasswordHandler, WrappedExpiringStorage,
 } = require('@solid/community-server');
 const { InviteHandler } = require('../dist');
 
@@ -15,6 +15,7 @@ const BASE = 'https://pod.example.org/';
 const BACKOFFICE = 'https://backoffice.example.org';
 const OWNER_COOKIE = 'owner-cookie';
 const OWNER_POD = 'https://collective.pod.example.org/';
+const OWNER_POD_2 = 'https://second.pod.example.org/';
 const COLLECTIVE = `${OWNER_POD}collective/collective.ttl`;
 
 function makeWorld({ perHour = 20, origins = [BACKOFFICE], failMailOnce = false, failPodOnce = false } = {}) {
@@ -44,7 +45,7 @@ function makeWorld({ perHour = 20, origins = [BACKOFFICE], failMailOnce = false,
     },
     podStore: {
       findPods: async (accountId) => {
-        if (accountId === 'owner') return [{ id: 'op', baseUrl: OWNER_POD }];
+        if (accountId === 'owner') return [{ id: 'op', baseUrl: OWNER_POD }, { id: 'op2', baseUrl: OWNER_POD_2 }];
         return pods.filter((p) => p.accountId === accountId).map(({ id, baseUrl }) => ({ id, baseUrl }));
       },
     },
@@ -54,9 +55,11 @@ function makeWorld({ perHour = 20, origins = [BACKOFFICE], failMailOnce = false,
     },
     podCreator: {
       handleSafe: async ({ accountId, name }) => {
-        if (failPodOnce) { failPodOnce = false; throw new Error('disk full'); }
+        world.podTries = (world.podTries ?? 0) + 1;
+        // As BasePodStore does: every failure becomes a 400, the real one its cause.
+        if (failPodOnce) { failPodOnce = false; throw new BadRequestHttpError('Pod creation failed: disk full', { cause: new Error('disk full') }); }
         const baseUrl = `https://${name}.pod.example.org/`;
-        if (taken.has(baseUrl)) throw new BadRequestHttpError('Pod creation failed: conflict');
+        if (taken.has(baseUrl)) throw new BadRequestHttpError('Pod creation failed: taken', { cause: new ConflictHttpError('taken') });
         taken.add(baseUrl);
         pods.push({ id: `pod${++counter}`, accountId, baseUrl });
         log.push(`pod:${name}`);
@@ -135,6 +138,9 @@ test('400 for a bad email, a bad or foreign collective, a body that is not JSON,
     { email: 'a b@example.org', collective: COLLECTIVE },
     { email: 'a@example.org\r\nBcc: x@example.org', collective: COLLECTIVE },
     { email: 42, collective: COLLECTIVE },
+    { email: 'élodie@example.org', collective: COLLECTIVE }, // CSS's sign-in form would refuse it
+    { email: '(x)someone@example.org', collective: COLLECTIVE }, // a comment: the mail would go to someone@
+    { email: 'a@localhost', collective: COLLECTIVE },
     { email: 'a@example.org' },
     { email: 'a@example.org', collective: 'not a url' },
     { email: 'a@example.org', collective: 'http://collective.pod.example.org/c.ttl' }, // not this server's scheme
@@ -198,7 +204,7 @@ test('happy path: account, a password login, a pod; one mail with one link and n
 test('pod name: local part made safe, a number added while taken, a reserved name moves on too', async () => {
   const world = makeWorld();
   const names = [];
-  for (const email of ['jean_luc+news@example.org', 'jean_luc@example.com', 'Élodie.Dupré@example.org', 'admin@example.org', '---@example.org', `${'x'.repeat(80)}@example.org`]) {
+  for (const email of ['jean_luc+news@example.org', 'jean_luc@example.com', 'Elodie.Dupre@example.org', 'admin@example.org', '---@example.org', `${'x'.repeat(80)}@example.org`]) {
     names.push(new URL((await invite(world, email)).json.pod).hostname.split('.')[0]);
   }
   assert.deepEqual(names, ['jean-luc-news', 'jean-luc', 'elodie-dupre', 'admin2', 'member', 'x'.repeat(40)]);
@@ -218,14 +224,18 @@ test('409 {"error":"exists"} for an address that has a login, before anything is
   assert.deepEqual([world.log.length, world.mails.length], before);
 });
 
-test('429 after the collective\'s hourly limit, counted per pod root, and free again an hour later', async () => {
+test('429 after the hourly limit, counted per account whatever the pod, and free again an hour later', async () => {
   mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   try {
     const world = makeWorld({ perHour: 3 });
     for (let i = 0; i < 3; i++) assert.equal((await invite(world, `p${i}@example.org`)).status, 201);
-    // Another path in the same pod is the same collective.
+    // Another path, or another pod of the same account, is the same sender.
     const other = await post(world, { email: 'p9@example.org', collective: `${OWNER_POD}other/config.ttl` });
     assert.equal(other.status, 429);
+    const secondPod = await post(world, { email: 'p9@example.org', collective: `${OWNER_POD_2}config.ttl` });
+    assert.equal(secondPod.status, 429);
+    // Nor can one go on asking which addresses have an account.
+    assert.equal((await invite(world, 'p0@example.org')).status, 429);
     assert.equal((await invite(world, 'p9@example.org')).status, 429);
     assert.equal(world.logins.length, 3);
     mock.timers.tick(60 * 60 * 1000 + 1);
@@ -302,9 +312,35 @@ test('the mail failing leaves a marker, not a lock-out: the same invite again re
   assert.equal((await invite(world)).status, 409);
 });
 
+test('every address accepted here is one CSS lets sign in', async () => {
+  const yup = require('yup');
+  const stock = yup.string().trim().email().required();
+  const addresses = ['a@example.org', "o'neil+x@example.org", 'a_b.c-d@sub.example.co.uk', 'élodie@example.org', '(x)a@example.org', 'a@-x.org', 'a@exämple.org', 'a..b@example.org', 'a@x_y.org', 'a@b'];
+  const accepted = [];
+  for (const email of addresses) {
+    const { status } = await invite(makeWorld(), email);
+    if (status === 201) {
+      accepted.push(email);
+      assert.ok(await stock.isValid(email), email);
+    }
+  }
+  assert.deepEqual(accepted.slice(0, 3), addresses.slice(0, 3));
+});
+
+test('a half-made invite whose account was deleted since starts afresh', async () => {
+  const world = makeWorld({ failMailOnce: true });
+  assert.equal((await invite(world)).status, 502);
+  world.logins.length = 0;
+  world.pods.length = 0;
+  assert.equal((await invite(world)).status, 201);
+  assert.equal(world.logins.length, 1);
+  assert.equal(world.mails.length, 1);
+});
+
 test('the pod failing after the login resumes at the pod, with the same account', async () => {
   const world = makeWorld({ failPodOnce: true });
   assert.equal((await invite(world)).status, 500);
+  assert.equal(world.podTries, 1, 'a full disk is not a taken name: no other name is tried');
   assert.equal(world.mails.length, 0, 'no link goes out before there is a pod');
   const res = await invite(world);
   assert.equal(res.status, 201);
@@ -314,7 +350,7 @@ test('the pod failing after the login resumes at the pod, with the same account'
 
 test('a pod name that never frees up gives up cleanly (500) and keeps the invite resumable', async () => {
   const world = makeWorld();
-  world.podCreator.handleSafe = async () => { throw new BadRequestHttpError('Pod creation failed: nope'); };
+  world.podCreator.handleSafe = async () => { throw new BadRequestHttpError('Pod creation failed: taken', { cause: new ConflictHttpError('taken') }); };
   assert.equal((await invite(world)).status, 500);
   assert.equal(world.mails.length, 0);
   assert.equal(world.logins.length, 1);

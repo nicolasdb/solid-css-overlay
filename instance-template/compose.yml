@@ -39,7 +39,7 @@ services:
       # Invitations by email (invite/), on only when the mail below is set: the
       # origins of the backoffices that may call POST /.account/invite/ (comma-
       # separated, https://host, no path), and how many invitations one
-      # collective may send per hour (default 20).
+      # account may send per hour (default 20).
       - INVITE_CORS_ORIGINS=${INVITE_CORS_ORIGINS:-}
       - INVITE_PER_HOUR=${INVITE_PER_HOUR:-}
     # The email sender, so "Forgot your password?" sends its link: SMTP_HOST,

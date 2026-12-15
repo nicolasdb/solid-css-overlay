@@ -159,7 +159,8 @@ it lists; stock CSS has no such file, which means "nothing beyond Solid".
 - `apps.integrator` is listed only with `INTEGRATOR_URL` set (https):
   `"apps": { "integrator": { "url": "https://hypers.example.org/hyperquest.html" } }`.
   The backoffice links a member there ("Open the ideas board", which is HyperActive, `hyperquest.html`, the Hypers ideas board) once they have joined; nothing calls it.
-- `invite` is listed only when the instance can send mail (`SMTP_HOST` set):
+- `invite` is listed only when the instance can send mail (`SMTP_HOST` set)
+  and a backoffice may call it (`INVITE_CORS_ORIGINS` set):
   `"invite": { "endpoint": "https://pod.example.org/.account/invite/" }`, an
   absolute URL. See "Invite a person by email" below. No entry, no invitation
   offered.
@@ -370,19 +371,23 @@ account, a login with a random password nobody sees, and a pod named after the
 address, and mails one link, valid 7 days and once, to choose a passphrase.
 Afterwards the person is sent to `<backoffice>/?collective=<collective URL>`.
 Answers: `201 { webId, pod }`, `400`, `401`, `403`, `409 { "error": "exists" }`
-(the address already has a login), `429` (per collective per hour), `502
+(the address already has a login), `429` (per account per hour), `502
 { "error": "mail" }` (send the same request again). The component is
 `invite/`; the decision and what was rejected, `docs/adr-drafts/invite-by-email.md`.
 
 Configuration, in the instance's `.env` (`instance-template/.env.example`):
 
-- **Needs mail**: the route and the `invite` entry of `provider.json` exist only
-  with `SMTP_HOST` set (`email.env`). Without it neither is there.
+- **Needs mail**: the route exists only with `SMTP_HOST` set (`email.env`); the
+  `invite` entry of `provider.json` also needs `INVITE_CORS_ORIGINS`.
 - `INVITE_CORS_ORIGINS`: the backoffice origins allowed to call, comma
   separated, `https://host` with no path. Empty: no page may call. A start with
   a malformed origin fails with the reason.
-- `INVITE_PER_HOUR`: invitations one collective may send per hour, default 20.
+- `INVITE_PER_HOUR`: invitations one account may send per hour, default 20.
   Counted in memory, so a restart empties it.
+- **Who can invite**: any account, for an address inside a pod it owns; whether
+  a collective is really there is not checked. Where anyone can sign up, anyone
+  can therefore send invitations from the server's mail address, up to the
+  limit for each account: limit sign-ups at the gateway.
 
 ## Working on the image
 

@@ -25,9 +25,12 @@ const SEVEN_DAYS = 7 * 24 * 3600 * 1000;
 const HOUR = 3600 * 1000;
 const MAX_BODY = 4096;
 const MAX_POD_TRIES = 100;
-// Local part and domain: no whitespace, quotes, commas, angle brackets or
-// colons, which is what keeps a header or a second recipient out of the mail.
-const EMAIL = /^[^\s@<>",;:\\]+@[^\s@<>",;:\\]+\.[^\s@<>",;:\\]+$/u;
+// The rule of CSS's own sign-in and "forgot password" forms (yup's email()),
+// plus a dot in the domain: an address they refuse could get an account here
+// and never sign in to it. It also holds no space, quote, comma, parenthesis
+// or angle bracket, which keeps a header or another recipient out of the mail.
+const LABEL = '[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?';
+const EMAIL = new RegExp(`^[a-zA-Z0-9.!#$%&'*+/=?^_\`{|}~-]+@${LABEL}(?:\\.${LABEL})+$`, 'u');
 
 /** A template engine, as far as this handler asks (the stock one is not a component the generator can name). */
 export interface MailTemplate {
@@ -39,7 +42,7 @@ export interface InviteHandlerArgs {
   cookieName: string;
   /** Origins of the backoffices that may call with the account cookie. */
   allowedOrigins: string[];
-  /** Invitations one collective (pod) may send per hour. */
+  /** Invitations one account may send per hour, whatever pods it owns. */
   perHour: number;
   targetExtractor: TargetExtractor;
   cookieStore: CookieStore;
@@ -78,11 +81,13 @@ class Refusal extends Error {
  * Decided in docs/adr-drafts/invite-by-email.md.
  *
  * Answers: 201 `{ webId, pod }`, 400, 401, 403, 409 `{ "error": "exists" }`,
- * 429 per collective per hour, 502 `{ "error": "mail" }` (retry resumes).
+ * 429 per account per hour, 502 `{ "error": "mail" }` (retry resumes).
  *
  * WHO MAY: the account behind the `css-account` cookie, checked on every
  * request against the pods the account owns, never against anything the page
- * claims: the `collective` URL must lie inside one of those pods. The
+ * claims: the `collective` URL must lie inside one of those pods. What is
+ * at that URL is not checked: anyone who could make a pod could make a
+ * collective in it, so the hourly limit counts per account. The
  * request's Origin must be in INVITE_CORS_ORIGINS (or absent, for a tool);
  * the account cookie is then readable by that origin only because CSS sets
  * it for the whole site, so the allow-list is what keeps another pod's
@@ -94,8 +99,8 @@ class Refusal extends Error {
  * `pendingStorage` once the login exists: a failure after that (disk full,
  * SMTP down) leaves a marker, and the same invitation sent again resumes
  * where it stopped instead of answering 409 for a login nobody was mailed.
- * Without a marker an existing login is always 409: this endpoint never
- * mails a reset link to an address that has an account of its own.
+ * Without a marker an existing login is always 409. A marker whose login is
+ * gone (the account was deleted) is dropped, and the invite starts afresh.
  *
  * THE LINK is the stock reset-password page's: the same record the "forgot
  * password" mail makes, written here with a 7-day life of its own, because
@@ -154,17 +159,23 @@ export class InviteHandler extends HttpHandler {
   private async invite(request: IncomingMessage): Promise<[number, Record<string, string>]> {
     const accountId = await this.accountOf(request);
     const { email, collective } = await this.parse(request);
-    const podRoot = await this.podHolding(accountId, collective);
+    await this.checkOwner(accountId, collective);
     if (this.running.has(email)) {
       throw new Refusal(409, { error: 'exists' });
     }
     this.running.add(email);
     try {
-      const pending = await this.pendingOf(email);
-      if (!pending && await this.args.passwordStore.findByEmail(email)) {
+      // Before the answer that tells an address has an account, so that asking is limited too.
+      this.useQuota(accountId);
+      const login = await this.args.passwordStore.findByEmail(email);
+      let pending = await this.pendingOf(email);
+      if (pending && pending.loginId !== login?.id) {
+        await this.args.pendingStorage.delete(this.key(email));
+        pending = undefined;
+      }
+      if (login && !pending) {
         throw new Refusal(409, { error: 'exists' });
       }
-      this.useQuota(podRoot);
       return await this.make(email, collective, pending);
     } finally {
       this.running.delete(email);
@@ -230,27 +241,25 @@ export class InviteHandler extends HttpHandler {
     return url.href;
   }
 
-  /** The root of the pod of this account that holds the collective, or 403. */
-  private async podHolding(accountId: string, collective: string): Promise<string> {
+  /** 403 unless the collective lies in a pod of this account. */
+  private async checkOwner(accountId: string, collective: string): Promise<void> {
     const pods = await this.args.podStore.findPods(accountId);
     // The root ends in a slash, so a pod "a.example/" does not hold "a.example.evil/".
-    const pod = pods.find((candidate): boolean => collective.startsWith(candidate.baseUrl));
-    if (!pod) {
+    if (!pods.some((pod): boolean => collective.startsWith(pod.baseUrl))) {
       throw new Refusal(403, { error: 'not your collective' });
     }
-    return pod.baseUrl;
   }
 
-  /** Counts per pod root over a sliding hour; kept in memory, so a restart empties it. */
-  private useQuota(podRoot: string): void {
+  /** Counts per account over a sliding hour; kept in memory, so a restart empties it. */
+  private useQuota(accountId: string): void {
     const now = Date.now();
-    const recent = (this.sent.get(podRoot) ?? []).filter((time): boolean => now - time < HOUR);
+    const recent = (this.sent.get(accountId) ?? []).filter((time): boolean => now - time < HOUR);
     if (recent.length >= this.args.perHour) {
-      this.sent.set(podRoot, recent);
+      this.sent.set(accountId, recent);
       throw new Refusal(429, { error: 'too many invitations this hour' });
     }
     recent.push(now);
-    this.sent.set(podRoot, recent);
+    this.sent.set(accountId, recent);
   }
 
   /** The address, hashed: it becomes a file name in the data volume, and an address may hold any character. */
@@ -318,8 +327,7 @@ export class InviteHandler extends HttpHandler {
         const created = await this.args.podCreator.handleSafe({ accountId, name, settings: {}});
         return { podUrl: created.podUrl, webId: created.webId };
       } catch (error: unknown) {
-        // Taken (409) or refused by the name guard (400): the next number.
-        if (!(error instanceof HttpError) || ![ 400, 409 ].includes(error.statusCode)) {
+        if (!this.nameRefused(error)) {
           throw error;
         }
       }
@@ -327,9 +335,22 @@ export class InviteHandler extends HttpHandler {
     throw new Error('No free pod name');
   }
 
+  /**
+   * Whether another name could work: taken, or refused by the name guard. CSS
+   * wraps every failure to make a pod in a 400 whose cause is the real one, so
+   * a full disk is told from a taken name by that cause only.
+   */
+  private nameRefused(error: unknown): boolean {
+    if (!(error instanceof HttpError)) {
+      return false;
+    }
+    const cause = error.cause ?? error;
+    return cause instanceof HttpError && [ 400, 409 ].includes(cause.statusCode);
+  }
+
   /** The local part as a DNS label: letters and digits, single hyphens, at most 40. */
   private podName(email: string): string {
-    const name = email.slice(0, email.lastIndexOf('@')).normalize('NFD').replace(/[̀-ͯ]/gu, '')
+    const name = email.slice(0, email.lastIndexOf('@'))
       .toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '')
       .slice(0, 40)
       .replace(/-+$/u, '');
