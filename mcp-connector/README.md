@@ -134,6 +134,11 @@ What a pass does:
   lists the member, `member-left` when the member's profile (extended
   profile included) no longer declares `org:memberOf` the collective. An
   unreadable profile is reported, and the source is pulled as before.
+  A `member-left` source goes back to `followed` (and is pulled in the
+  same pass) once the profile declares `org:memberOf` again: someone
+  invited by email is on the roster before they press join, and may share
+  first. `member-removed` never resumes on its own: the collective
+  decided it.
 - **4.** Lists each followed folder, going down only into listed, readable
   subfolders. A file URL is its own element. A file's key is the listing's
   `modified` and `size`, or else a HEAD's ETag. An unchanged key means

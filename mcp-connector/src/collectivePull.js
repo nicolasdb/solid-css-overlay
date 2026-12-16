@@ -699,7 +699,14 @@ async function checkMembership(ctx) {
   const collectiveIris = [...ctx.accepted.keys()];
   const declares = new Map();
   for (const source of record.sources()) {
-    if (record.status(source) !== STATUS.followed) continue;
+    // member-left is checked too, so a source resumes when both sides say yes
+    // again (Nicolas, 2026-12-16). Without it, a person put on the roster by
+    // an email invitation before pressing join (overlay#83, backoffice#74)
+    // who shared first had the folder marked member-left on the first pass,
+    // and it stayed so after they joined: only a new announcement revived it.
+    // member-removed never resumes on its own: the collective decided that.
+    const status = record.status(source);
+    if (status !== STATUS.followed && status !== STATUS.memberLeft) continue;
     const member = record.value(source, "member");
     const sourceUrl = record.value(source, "source");
     if (!member) {
@@ -718,8 +725,12 @@ async function checkMembership(ctx) {
         anomaly(ctx, "profile-unreadable", `${member}'s profile could not be read (${err.message}): pulled as before.`, { member });
       }
     }
-    if (declares.get(member) === false) {
+    const declared = declares.get(member);
+    if (status === STATUS.followed && declared === false) {
       setStatus(ctx, source, STATUS.memberLeft, { source: sourceUrl, member, reason: "the profile no longer declares org:memberOf this collective" });
+    } else if (status === STATUS.memberLeft && declared === true) {
+      // An unreadable profile (null) leaves it as it is: resume only on a yes.
+      setStatus(ctx, source, STATUS.followed, { source: sourceUrl, member, reason: "the profile declares org:memberOf this collective again" });
     }
   }
   await save(ctx);

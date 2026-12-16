@@ -6,6 +6,12 @@ images (`.github/workflows/build.yml`).
 
 ## Unreleased
 
+- **Connector: a `member-left` source resumes** when the member's profile
+  declares `org:memberOf` the collective again, with no new announcement.
+  Someone put on the roster by an email invitation before pressing join, who
+  shared first, was stuck in `member-left`. `member-removed` still never
+  resumes on its own.
+
 - **Connector: the collective's pull runs as code** (solid-kit ADR 006 §8,
   `collective-pipeline.md` A). It covers collectives in the new layout only
   (`collective.ttl`); a `config.ttl` collective stops at step 0 and nothing
