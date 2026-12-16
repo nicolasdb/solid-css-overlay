@@ -4,7 +4,7 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
-## Unreleased
+## 7.3.0-14 — 2026-12-16
 
 - **Connector: a `member-left` source resumes** when the member's profile
   declares `org:memberOf` the collective again, with no new announcement.
@@ -37,6 +37,11 @@ images (`.github/workflows/build.yml`).
   5 min). They share one lock per collective. The size cap is
   `COLLECTIVE_PULL_MAX_BYTES` (50 MiB). The pass's report has a stable shape
   for the notifier to come (`onPullReport`).
+
+- **Gateway Dockerfile: the OVH module is pinned** (`caddy-dns/ovh@v1.1.0`,
+  #82). Unpinned, xcaddy took v1.1.1, which requires Caddy 2.11.9, and the
+  build against `CADDY_VERSION=2.11.4` failed. Not in either image; for the
+  gateways that copy this file.
 
 ## 7.3.0-13 — 2026-12-09
 
