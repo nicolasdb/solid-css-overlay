@@ -163,8 +163,11 @@ of the file), in that member's `access-log/`. The member's pod is the
 shares one folder, so walking up from the file would stop at the first
 folder the agent cannot read. Listing a folder, a HEAD and
 reading a public profile write none, so an unchanged folder leaves no trace.
-A failed receipt is counted in the report and journaled, and never fails
-the pull.
+A failed receipt never fails the pull: it is counted, journaled with the
+HTTP status, and reported as a `receipt-failed` anomaly naming the file,
+the member and the status, since the member was promised a trace of the
+read. A 403 or 404 there usually means the agent has no Append on the
+member's `access-log/`.
 
 **Interrupted snapshots**: before a snapshot is written, the file's entry in
 `sources.ttl` gets `sc:pendingSnapshot <folder>`, cleared once
@@ -209,7 +212,7 @@ added, never renamed. In code, `onPullReport(callback)` and
   newSnapshots: [{ member /* nick */, memberWebId, sourceFile, snapshotFolder, file, contentType, size, sha256 }],
   unchanged,                      // files whose key or bytes had not changed
   statusChanges: [{ source, member, file? /* a file's status */, from, to, at, reason }],
-  anomalies: [{ kind, message, ...context }],  // key-absent, interrupted-snapshot, too-large, snapshot-exists, member-without-nick, ...
+  anomalies: [{ kind, message, ...context }],  // key-absent, interrupted-snapshot, too-large, snapshot-exists, member-without-nick, receipt-failed, ...
   notes: [{ kind, message, ...context }],      // not errors: former-address, snapshot-recovered
   receipts: { written, failed },
 }

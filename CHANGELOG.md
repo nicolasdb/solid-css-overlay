@@ -4,6 +4,13 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
+## Unreleased
+
+- **Connector: a read receipt the pull cannot write is a `receipt-failed`
+  anomaly** in the report, naming the file, the member and the HTTP status
+  (also in the journal). Before, it was only counted: MoM's first pass said
+  `failed: 1` and nobody could tell why. The pass still never stops for it.
+
 ## 7.3.0-14 — 2026-12-16
 
 - **Connector: a `member-left` source resumes** when the member's profile

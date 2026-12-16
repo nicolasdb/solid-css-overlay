@@ -910,11 +910,22 @@ async function receipt(ctx, url, member) {
       { fetch: ctx.fetch }
     );
     ctx.report.receipts.written += 1;
-  } catch {
+  } catch (err) {
     // A receipt is a side effect, never a gate (receipt.js): the read
-    // happened, so the failure goes to the connector's own journal.
+    // happened, so the pass goes on. But the member was promised a trace of
+    // every read, so a missing one is an anomaly, with its cause. Counted
+    // only, it went unseen: on MoM's first pass (2026-12-16) the report said
+    // "failed: 1" and the journal "error", and nobody could tell a missing
+    // Append grant from a missing access-log/ folder.
+    const status = err && Number.isInteger(err.statusCode) ? err.statusCode : null;
+    const cause = status ? `answered ${status}` : `failed: ${String((err && err.message) || err).slice(0, 200)}`;
     ctx.report.receipts.failed += 1;
-    ctx.audit({ label: identity.label, tool: "read_receipt", resource: url, outcome: "error" });
+    anomaly(ctx, "receipt-failed", `${url}: read, but no receipt in the member's access-log/ (it ${cause}). The agent needs Append on that folder.`, {
+      file: url,
+      member,
+      status,
+    });
+    ctx.audit({ label: identity.label, tool: "read_receipt", resource: url, outcome: status ? `error ${status}` : "error" });
   }
 }
 
