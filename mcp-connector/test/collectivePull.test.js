@@ -298,6 +298,24 @@ test("receipts land in the member's access-log/ even when nothing above the shar
   assert.equal(w.calls("POST", J + "access-log/").length, 2);
 });
 
+test("a receipt that cannot be written: the snapshot stands, and the report says why, file by file", async () => {
+  const w = momTeam();
+  w.deny.push({ prefix: J + "access-log/", status: 403, methods: ["POST"] });
+  w.put(INBOX + "j", announce(JASON, JSHARE));
+  const audit = [];
+  const report = await pull(w, { audit: (e) => audit.push(e) });
+  assert.equal(report.newSnapshots.length, 2, "a failed receipt never blocks the copy");
+  assert.deepEqual(report.receipts, { written: 0, failed: 2 });
+  const failed = report.anomalies.filter((a) => a.kind === "receipt-failed");
+  assert.deepEqual(failed.map((a) => a.file).sort(), report.newSnapshots.map((s) => s.sourceFile).sort());
+  for (const a of failed) {
+    assert.equal(a.status, 403);
+    assert.equal(a.member, JASON);
+    assert.match(a.message, /answered 403/);
+  }
+  assert.deepEqual(audit.filter((e) => e.tool === "read_receipt").map((e) => e.outcome), ["error 403", "error 403"]);
+});
+
 test("Nicolas's real announcement names the former config.ttl address: followed, with a note", async () => {
   const w = momTeam();
   w.put(
