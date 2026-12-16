@@ -490,6 +490,31 @@ test("removed from the roster: member-removed; profile without org:memberOf: mem
   assert.ok(report.anomalies.some((a) => a.kind === "nick-without-member"));
 });
 
+test("member-left resumes when the profile declares org:memberOf again; member-removed never does on its own", async () => {
+  // An email invitation puts Nicolas on the roster before he presses join
+  // (overlay#83, backoffice#74), and he shares first.
+  const w = momTeam();
+  w.put(N + "profile/card", profile(N, { memberOf: [] }));
+  w.put(INBOX + "n", announce(NICOLAS, NSHARE));
+  w.put(INBOX + "j", announce(JASON, JSHARE));
+  let report = await pull(w);
+  assert.ok(report.statusChanges.some((s) => s.source === NSHARE && s.to === "member-left"));
+  assert.equal(report.newSnapshots.filter((s) => s.memberWebId === NICOLAS).length, 0);
+
+  // Jason is removed by the collective, then put back on the roster.
+  w.put(C + "collective/members.ttl", roster([NICOLAS]));
+  await pull(w);
+  w.put(C + "collective/members.ttl", roster([NICOLAS, JASON]));
+
+  // He joins: both sides say yes, with no new announcement. Pulled in the same pass.
+  w.put(N + "profile/card", profile(N));
+  report = await pull(w);
+  const changes = Object.fromEntries(report.statusChanges.map((s) => [s.source, s.to]));
+  assert.deepEqual(changes, { [NSHARE]: "followed" });
+  assert.ok(report.newSnapshots.some((s) => s.memberWebId === NICOLAS));
+  assert.equal(report.newSnapshots.filter((s) => s.memberWebId === JASON).length, 0);
+});
+
 test("org:memberOf kept in the extended profile still counts", async () => {
   const w = momTeam({ nicolas: `${PREFIXES}\n<#me> pim:storage <${N}> ; <http://www.w3.org/2000/01/rdf-schema#seeAlso> <${N}profile/about.ttl> .` });
   w.put(N + "profile/about.ttl", `${PREFIXES}\n<${NICOLAS}> org:memberOf <${GROUP}> .`);
