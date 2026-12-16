@@ -12,6 +12,13 @@ images (`.github/workflows/build.yml`).
   shared first, was stuck in `member-left`. `member-removed` still never
   resumes on its own.
 
+- **Invite a person by email** (`invite/`, a fourth component, only with
+  `SMTP_HOST`). `POST /.account/invite/` with `{email, collective}` from a
+  backoffice allowed by `INVITE_CORS_ORIGINS`: creates the account, a login
+  with a random password and a pod, mails one set-password link (7 days, once),
+  then the person lands on the backoffice with `?collective=`. Limit
+  `INVITE_PER_HOUR` (default 20) per account. `provider.json` gains
+  `invite.endpoint`. Draft ADR: `docs/adr-drafts/invite-by-email.md`.
 - **Connector: the collective's pull runs as code** (solid-kit ADR 006 §8,
   `collective-pipeline.md` A). It covers collectives in the new layout only
   (`collective.ttl`); a `config.ttl` collective stops at step 0 and nothing

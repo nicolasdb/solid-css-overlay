@@ -68,6 +68,30 @@ if (backoffice) {
   }
 }
 
+// The ideas board members are sent to after joining (HyperActive, hyperquest.html):
+// listed for the backoffice to link, never called.
+// https only, like the backoffice.
+const integrator = (env.INTEGRATOR_URL || "").trim();
+if (integrator) {
+  let url = null;
+  try {
+    url = new URL(integrator);
+  } catch {}
+  if (url && url.protocol === "https:") {
+    descriptor.apps = { ...descriptor.apps, integrator: { url: url.href } };
+  } else {
+    console.warn(`[solid-css-overlay] INTEGRATOR_URL ignored: not an https:// address (${integrator})`);
+  }
+}
+
+// The invitation endpoint (invite/, docs/adr-drafts/invite-by-email.md): listed
+// only when start/invites.js turns it on, which is when mail can be sent, and
+// a backoffice is allowed to call it: without one every page is refused. An
+// absolute URL: the app that calls it is on another origin.
+if (env.SMTP_HOST && env.CSS_BASE_URL && (env.INVITE_CORS_ORIGINS || "").replace(/[\s,]/g, "")) {
+  descriptor.invite = { endpoint: new URL(".account/invite/", env.CSS_BASE_URL.replace(/\/?$/, "/")).href };
+}
+
 const write = (path, text) => {
   try {
     fs.writeFileSync(path, text);
@@ -83,4 +107,5 @@ write(
     `window.podLayout = ${JSON.stringify(layout)};\n`
 );
 console.log(`[solid-css-overlay] ${descriptor.version}, ${layout} pods, offers: ${Object.keys(capabilities).join(", ")}` +
-  (descriptor.apps ? `, backoffice ${descriptor.apps.backoffice.url}` : ""));
+  (descriptor.apps?.backoffice ? `, backoffice ${descriptor.apps.backoffice.url}` : "") +
+  (descriptor.apps?.integrator ? `, ideas board ${descriptor.apps.integrator.url}` : ""));

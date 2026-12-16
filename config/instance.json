@@ -17,6 +17,7 @@
     "css:config/identity/email/overlay.json",
     "css:config/identity/handler/account-admin.json",
     "css:config/identity/handler/default.json",
+    "css:config/identity/handler/invite.json",
     "css:config/identity/oidc/default.json",
     "css:config/identity/ownership/token.json",
     "css:config/identity/pod/static.json",
@@ -40,7 +41,7 @@
   "@graph": [
     {
       "comment": [
-        "The image's default: stock css:config/file.json, with six changes. Everything else is stock.",
+        "The image's default: stock css:config/file.json, with seven changes. Everything else is stock.",
         "1. Pods are subdomains (alice.example.org), not folders (example.org/alice/). Decided for every NEW",
         "   instance (2026-10-14). NEVER switch an instance that already has folder pods: with the file backend,",
         "   subdomain mode reads data/alice/ as alice.example.org and moves the root to data/www/, so every",
@@ -64,7 +65,9 @@
         "   identity/handler/account-admin.json, written at every start by start/admins.js with a fresh token",
         "   only the container can read. Route /.account/admin/accounts/; tool scripts/admin.sh (account-admin/",
         "   and admin/ in this repo, solid-kit ADR 012).",
-        "6. The consent page knows which WebID the app asked for (OIDC login_hint): the Override below."
+        "6. The consent page knows which WebID the app asked for (OIDC login_hint): the Override below.",
+        "7. A collective owner can invite a person by email: identity/handler/invite.json, written at every start by",
+        "   start/invites.js, empty without SMTP_HOST. Route /.account/invite/ (invite/ in this repo)."
       ]
     },
     {
