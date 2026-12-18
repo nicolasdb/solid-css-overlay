@@ -928,7 +928,7 @@ function buildMcpServer(identity) {
         "collective/snapshots/ with its provenance.ttl. Only the collective's own agent (sc:agent) may run it, and only " +
         "for a collective in the new layout (collective.ttl); otherwise it stops at step 0 and writes nothing. " +
         "No file content passes through you: you get the report (JSON), listing new snapshots, status changes and " +
-        "anomalies. Each member file read leaves a receipt in that member's access log; unchanged files are not read. " +
+        "anomalies. It writes nothing on members' pods; unchanged files are not read. " +
         "If a pass is already running for that collective, you get its report. A first pass over many files can " +
         "outlast this call (it then times out while the pass goes on): call again later to get that pass's report.",
       inputSchema: {
