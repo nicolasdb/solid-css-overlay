@@ -192,6 +192,15 @@ collective's `sc:agent` (none: logged once, skipped). Both share one lock per
 collective: a second caller gets the running pass's report. Each pass logs
 one line of counts.
 
+An announcement does not trigger a pass. It adds a source, once per shared
+folder (step 2): nothing in the inbox says that a file was added or
+changed, and no message is expected per file. Files added to a followed
+folder later need no announcement: the next pass lists the folder and finds
+them (step 4). Change notifications (ADR 006 §4, the webhook trigger) are
+not built, so the schedule is the only trigger besides the tool; once they
+are, the schedule stays as the catch-up for missed ones. On MoM a pass runs
+every 5 minutes, so a new file reaches the channel within about 5 minutes.
+
 **The report** is the notifier's input (below); fields are only
 added, never renamed. One exception, before any consumer existed:
 `receipts` went with the read receipts (2026-12-18). In code, `onPullReport(callback)` and
