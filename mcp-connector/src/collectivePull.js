@@ -985,6 +985,8 @@ async function pullFile(ctx, source, entry, where) {
     return anomaly(ctx, "snapshot-uncertain", `${folder}: provenance.ttl's write did not answer (${err.message}); checked next pass.`, { ...details, snapshotFolder: folder });
   }
 
+  // Read before it is overwritten: the notifier says "new" or "changed".
+  const previous = record.value(element, "lastSnapshot");
   record.set(element, "lastSnapshot", namedNode(folder));
   record.set(element, "lastKey", literal(fullKey));
   record.set(element, "sha256", literal(read.sha256));
@@ -1002,6 +1004,7 @@ async function pullFile(ctx, source, entry, where) {
     contentType: read.contentType,
     size: read.size,
     sha256: read.sha256,
+    change: previous ? "changed" : "new",
   });
 }
 

@@ -6,6 +6,13 @@ images (`.github/workflows/build.yml`).
 
 ## Unreleased
 
+- **Connector: the pull tells the collective's channel what came in**
+  (`src/pullNotifier.js`, #88). One message per pass with something new
+  ("mom-team · 1 dépôt / • nicolas : « brief.md », nouveau"), POSTed to a
+  Hermes webhook route in direct delivery, HMAC-signed (generic V2), no
+  model in the path. Routes in `COLLECTIVE_PULL_NOTIFY`, never in
+  `collective.ttl`. The report's `newSnapshots` entries gain `change`
+  (`new` or `changed`).
 - **Connector: the pull writes no read receipts.** It POSTed one into the
   member's `access-log/` for each file read; on MoM's first pass no member
   had that folder, so every one failed. Logging who reads a pod is the
