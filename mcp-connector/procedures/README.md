@@ -310,8 +310,11 @@ confirms) is still to be deliberated, alongside its principles.
   same, and should be recorded in solid-kit ADR 006, beside `schema:slogan`.
 - **`access-log/` is deprecated** (EPIC9): read receipts move to a log
   server fed on `.acl` reads, consultable per account. The procedures are
-  already neutral; `solid_read_resource`'s description in the connector
-  still names `access-log/`, to update with EPIC9.
+  already neutral. The pull as code writes no receipts since 2026-12-18
+  (its trace is `provenance.ttl`); `solid_read_resource` still writes a
+  best-effort one and names `access-log/`, to update with EPIC9. Whether
+  « une trace consultable par lui » still holds for the pull, through the
+  snapshots and the notification, is for the collective to confirm.
 - **Keeping a pod copy in step.** A version header in each procedure (it is
   in the title today) plus a `principles/VERSION`, and a backoffice command
   « mettre à jour les procédures », run as a ceremony. Not built.

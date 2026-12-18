@@ -186,6 +186,8 @@ function momTeam({ members, nicks, nicolas, jason } = {}) {
   w.put(C + "profile/intra-agent", profile(C));
   w.put(N + "profile/card", nicolas || profile(N, { delegates: [NICOLAS_AGENT] }));
   w.put(J + "profile/card", jason || profile(J));
+  // Kept on purpose: a POST there would succeed, so a test that finds none
+  // shows the pull did not try (it writes no read receipts since 2026-12-18).
   w.folder(N + "access-log/");
   w.folder(J + "access-log/");
   w.put(NSHARE + "notes.md", "# Notes\n", "text/markdown");
@@ -275,9 +277,6 @@ test("a member's announcement, in the backoffice's exact shape, is followed and 
   assert.deepEqual(val("http://www.w3.org/ns/prov#wasAssociatedWith"), [AGENT]);
   assert.deepEqual(val(SC + "announcement"), [INBOX + "jason-1"]);
 
-  // One receipt per file read, in the member's own access log.
-  assert.equal(w.calls("POST", J + "access-log/").length, 2);
-  assert.equal(report.receipts.written, 2);
 
   const q = sourcesQuads(w);
   const statusOf = (s) => q.find((t) => t.subject.value === s && t.predicate.value === SC + "status").object.value;
@@ -288,32 +287,26 @@ test("a member's announcement, in the backoffice's exact shape, is followed and 
   assert.deepEqual(writes(w).filter((r) => r.url.startsWith(INBOX)), []);
 });
 
-test("receipts land in the member's access-log/ even when nothing above the shared folder is readable", async () => {
+test("a member's files are copied even when nothing above the shared folder is readable", async () => {
   const w = momTeam();
   w.deny.push({ prefix: J + "shared/", status: 403, when: () => !w.log[w.log.length - 1].url.startsWith(JSHARE) });
   w.put(INBOX + "j", announce(JASON, JSHARE));
   const report = await pull(w);
   assert.equal(report.newSnapshots.length, 2);
-  assert.deepEqual(report.receipts, { written: 2, failed: 0 });
-  assert.equal(w.calls("POST", J + "access-log/").length, 2);
+  assert.deepEqual(report.anomalies, []);
 });
 
-test("a receipt that cannot be written: the snapshot stands, and the report says why, file by file", async () => {
+test("reading members' files writes nothing on their pods: no read receipt, no receipt anomaly", async () => {
   const w = momTeam();
-  w.deny.push({ prefix: J + "access-log/", status: 403, methods: ["POST"] });
   w.put(INBOX + "j", announce(JASON, JSHARE));
+  w.put(INBOX + "n", announce(NICOLAS, NSHARE));
   const audit = [];
   const report = await pull(w, { audit: (e) => audit.push(e) });
-  assert.equal(report.newSnapshots.length, 2, "a failed receipt never blocks the copy");
-  assert.deepEqual(report.receipts, { written: 0, failed: 2 });
-  const failed = report.anomalies.filter((a) => a.kind === "receipt-failed");
-  assert.deepEqual(failed.map((a) => a.file).sort(), report.newSnapshots.map((s) => s.sourceFile).sort());
-  for (const a of failed) {
-    assert.equal(a.status, 403);
-    assert.equal(a.member, JASON);
-    assert.match(a.message, /answered 403/);
-  }
-  assert.deepEqual(audit.filter((e) => e.tool === "read_receipt").map((e) => e.outcome), ["error 403", "error 403"]);
+  assert.equal(report.newSnapshots.length, 3, "every file read and copied");
+  assert.deepEqual(writes(w).filter((r) => r.url.startsWith(J) || r.url.startsWith(N)), []);
+  assert.deepEqual(w.log.filter((r) => r.url.includes("/access-log/")), []);
+  assert.deepEqual(report.anomalies.filter((a) => /receipt/.test(a.kind)), []);
+  assert.deepEqual(audit.filter((e) => e.tool === "read_receipt"), []);
 });
 
 test("Nicolas's real announcement names the former config.ttl address: followed, with a note", async () => {
@@ -334,7 +327,6 @@ test("Nicolas's real announcement names the former config.ttl address: followed,
   assert.equal(report.newSnapshots[0].sourceFile, NSHARE + "notes.md");
   assert.equal(report.newSnapshots[0].member, "nicolas");
   assert.ok(report.notes.some((n) => n.kind === "former-address"));
-  assert.equal(w.calls("POST", N + "access-log/").length, 1);
 });
 
 test("an as:target naming another collective is not for us; a non-member waits for a person; both are processed once", async () => {
@@ -383,7 +375,7 @@ test("re-shares of one folder make one source, every announcement linked to it",
 
 /* ── Step 4: keys, hashes, snapshots ─────────────────────────────────── */
 
-test("an unchanged listing key: no GET of the member's files, no receipt", async () => {
+test("an unchanged listing key: no GET of the member's files", async () => {
   const w = momTeam();
   w.put(INBOX + "j", announce(JASON, JSHARE));
   await pull(w);
@@ -392,11 +384,9 @@ test("an unchanged listing key: no GET of the member's files, no receipt", async
   assert.equal(report.newSnapshots.length, 0);
   assert.equal(report.unchanged, 2);
   assert.deepEqual(w.calls("GET", JSHARE).filter((r) => r.url !== JSHARE), [], "only the listing");
-  assert.deepEqual(w.calls("POST", J + "access-log/"), []);
-  assert.equal(report.receipts.written, 0);
 });
 
-test("a changed key with the same bytes: read once (one receipt), no new snapshot, the key updated", async () => {
+test("a changed key with the same bytes: read once, no new snapshot, the key updated", async () => {
   const w = momTeam();
   w.put(INBOX + "j", announce(JASON, JSHARE));
   await pull(w);
@@ -406,7 +396,6 @@ test("a changed key with the same bytes: read once (one receipt), no new snapsho
   assert.equal(report.newSnapshots.length, 0);
   assert.equal(report.unchanged, 2);
   assert.equal(w.calls("GET", JSHARE + "plan.md").length, 1);
-  assert.equal(w.calls("POST", J + "access-log/").length, 1);
   assert.deepEqual(w.calls("PUT", SNAP + "jason/"), []);
   // Next pass compares to the new key: no read at all.
   w.log.length = 0;
@@ -578,7 +567,7 @@ test("the report's shape is stable (the notifier's input)", async () => {
   const w = momTeam();
   const report = await pull(w);
   assert.deepEqual(Object.keys(report).sort(), [
-    "agent", "announcements", "anomalies", "collective", "finishedAt", "newSnapshots", "notes", "receipts", "startedAt", "statusChanges", "stopped", "unchanged",
+    "agent", "announcements", "anomalies", "collective", "finishedAt", "newSnapshots", "notes", "startedAt", "statusChanges", "stopped", "unchanged",
   ]);
   assert.deepEqual(Object.keys(report.announcements).sort(), ["notForThisCollective", "pendingHuman", "processed"]);
   assert.equal(report.collective, GROUP);

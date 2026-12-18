@@ -6,10 +6,13 @@ images (`.github/workflows/build.yml`).
 
 ## Unreleased
 
-- **Connector: a read receipt the pull cannot write is a `receipt-failed`
-  anomaly** in the report, naming the file, the member and the HTTP status
-  (also in the journal). Before, it was only counted: MoM's first pass said
-  `failed: 1` and nobody could tell why. The pass still never stops for it.
+- **Connector: the pull writes no read receipts.** It POSTed one into the
+  member's `access-log/` for each file read; on MoM's first pass no member
+  had that folder, so every one failed. Logging who reads a pod is the
+  provider's job (EPIC9); the pull's trace is each snapshot's
+  `provenance.ttl`, and the report no longer has `receipts`. The pull now
+  writes nothing on a member's pod. `solid_read_resource` keeps its
+  best-effort receipt for now.
 
 ## 7.3.0-14 — 2026-12-16
 
