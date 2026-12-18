@@ -50,6 +50,7 @@ const collectiveGraph = require("./collectiveGraph");
 const profile = require("./profile");
 const { parseMaxBytes } = require("./snapshot");
 const pullScheduler = require("./pullScheduler");
+const pullNotifier = require("./pullNotifier");
 
 // Story 8.10: the ticket handed back by solid_prepare_upload must be an
 // absolute, public URL — the agent runs curl from its own shell, not from
@@ -87,6 +88,9 @@ const UPLOAD_REQUEST_TIMEOUT_MS = parsePositiveInt(
 // the schedule.
 const PULL_MAX_BYTES = parseMaxBytes(process.env.COLLECTIVE_PULL_MAX_BYTES);
 const PULL_SETTINGS = pullScheduler.parseSettings(process.env);
+// Where the pull's report goes (pullNotifier.js): a malformed entry is
+// skipped with a warning, never fatal, and its secret never logged.
+const NOTIFY_ROUTES = pullNotifier.parseNotifyConfig(process.env);
 
 const PORT = parsePort(process.env.PORT);
 const HOST = process.env.HOST || "127.0.0.1";
@@ -1234,6 +1238,13 @@ async function main() {
     settings: PULL_SETTINGS,
     findIdentity: (webId) => findIdentityByWebId(identities, webId),
     passOptions: pullOptions,
+  });
+  // Each finished pass, scheduled or by hand, to the collective's channel
+  // routes (COLLECTIVE_PULL_NOTIFY). Off when none is set.
+  pullNotifier.startNotifier({
+    routes: NOTIFY_ROUTES,
+    onPullReport: pullScheduler.onPullReport,
+    audit: appendAuditEntry,
   });
 
   const app = createMcpExpressApp({ host: HOST, allowedHosts: ALLOWED_HOSTS });

@@ -192,7 +192,7 @@ collective's `sc:agent` (none: logged once, skipped). Both share one lock per
 collective: a second caller gets the running pass's report. Each pass logs
 one line of counts.
 
-**The report** is the input of the notifier still to come; fields are only
+**The report** is the notifier's input (below); fields are only
 added, never renamed. One exception, before any consumer existed:
 `receipts` went with the read receipts (2026-12-18). In code, `onPullReport(callback)` and
 `lastReport(address)` (`src/pullScheduler.js`) give it:
@@ -207,7 +207,7 @@ added, never renamed. One exception, before any consumer existed:
     pendingHuman: [{ announcement, actor, object, reason }],
     notForThisCollective: [{ announcement, actor, object, target }],
   },
-  newSnapshots: [{ member /* nick */, memberWebId, sourceFile, snapshotFolder, file, contentType, size, sha256 }],
+  newSnapshots: [{ member /* nick */, memberWebId, sourceFile, snapshotFolder, file, contentType, size, sha256, change /* "new" | "changed" */ }],
   unchanged,                      // files whose key or bytes had not changed
   statusChanges: [{ source, member, file? /* a file's status */, from, to, at, reason }],
   anomalies: [{ kind, message, ...context }],  // key-absent, interrupted-snapshot, too-large, snapshot-exists, member-without-nick, ...
@@ -215,9 +215,46 @@ added, never renamed. One exception, before any consumer existed:
 }
 ```
 
+**The notifier** (`src/pullNotifier.js`, overlay#88) tells the collective's
+channel what each pass brought in, with no model in the path: one message
+per pass, POSTed to a Hermes webhook route in direct delivery
+(`deliver_only`), which posts it as is. It names each new snapshot's
+member and file, new or changed, and each announcement waiting for a
+person; never a line of a file. The member hears of the pull through that
+same message. A pass with nothing new sends nothing; more than 5 lines end
+in "… et N de plus". Anomalies stay out for now: several recur on every
+pass and need a dedup first. Routes come from `COLLECTIVE_PULL_NOTIFY`
+(below), never from `collective.ttl`, which is public. Each POST is signed
+with Hermes's generic V2 HMAC (`X-Webhook-Timestamp` in epoch seconds,
+`X-Webhook-Signature-V2` = hex HMAC-SHA256 of `<timestamp>.<body>`). A
+429, a 5xx or a network error is retried twice (15 s, then 60 s); Hermes
+answers 502 while Matrix is still connecting after a restart. Delivery
+never holds the pull. Each outcome goes to the journal (`tool: notify`).
+
+On the Hermes side, a route in the listening profile's `config.yaml`
+(under multiplexing, the default profile; the route names the profile
+that delivers, and is POSTed at `/p/<profile>/webhooks/<route>`):
+
+```yaml
+platforms:
+  webhook:
+    enabled: true
+    extra:
+      port: 8644
+      routes:
+        mom-team-matrix:
+          profile: bernard
+          secret: ${MOM_TEAM_WEBHOOK_SECRET}
+          signature: generic
+          deliver: matrix
+          deliver_only: true
+          prompt: "{text}"
+          deliver_extra: { chat_id: "!<room id>" }
+```
+
 Not built yet ([`docs/collective-pipeline.md`](docs/collective-pipeline.md)):
 derived text (B), the webhook trigger (C), the settle delay of ADR 006 §3,
-`as:Undo`, the notifier.
+`as:Undo`.
 
 ### Who am I
 
@@ -381,6 +418,7 @@ Env vars (`mcp-connector/.env`, never committed):
 | `COLLECTIVE_PULL_COLLECTIVES` | unset | Comma-separated collective addresses (`…/collective.ttl` or its IRI) this connector pulls on a schedule. Unset: no scheduled pull (the `collective_pull` tool still works). |
 | `COLLECTIVE_PULL_INTERVAL_MS` | `300000` | Time between scheduled passes; `0` switches the schedule off. Rejected at startup if not a whole number. |
 | `COLLECTIVE_PULL_MAX_BYTES` | `52428800` (50 MiB) | Files larger than this are reported, not snapshotted. Rejected at startup if not a positive integer. |
+| `COLLECTIVE_PULL_NOTIFY` | unset | Where each pass's message goes: `<collective> <route URL> <secret>`, entries separated by `;`. The secret is the Hermes route's HMAC secret: a secret, never logged. A malformed entry is skipped with a warning. Unset: no message. |
 
 File/volume/path facts:
 - `identities.json` — server-authored on the VPS (excluded from `make

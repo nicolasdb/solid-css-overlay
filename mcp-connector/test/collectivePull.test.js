@@ -414,6 +414,9 @@ test("changed bytes make a new snapshot beside the old one, which stays", async 
   assert.notEqual(second.newSnapshots[0].snapshotFolder, before.snapshotFolder);
   assert.equal(w.text(before.file), "# Plan\n");
   assert.equal(w.text(second.newSnapshots[0].file), "# Plan v2\n");
+  // The notifier's word for it: the first snapshot of a file is new, the next ones changed.
+  assert.deepEqual(first.newSnapshots.map((s) => s.change), ["new", "new"]);
+  assert.equal(second.newSnapshots[0].change, "changed");
 });
 
 test("412: a snapshot target that exists is reported and never overwritten", async () => {
