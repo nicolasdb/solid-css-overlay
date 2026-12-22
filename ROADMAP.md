@@ -37,6 +37,15 @@ the overlay or solid-backoffice, is ADR 012's open question. The page says plain
 
 It asks for the password again before deleting.
 
+## Invite by email: what is left
+
+**Done (invite/, docs/adr-drafts/invite-by-email.md):** `POST /.account/invite/`
+for a collective owner, one 7-day set-password link, resume after a failed mail
+or pod. **Left:** the draft goes to solid-kit as an ADR once the backoffice side
+(solid-backoffice) has used it; a persistent hourly counter if the limit has
+to be a quota (today it empties at a restart); a way for an owner to resend an
+invitation after the 7 days (today the person uses "forgot your password").
+
 ## Smaller
 
 - **The connector's routes in the nginx template**: `mcp.<host>`, and

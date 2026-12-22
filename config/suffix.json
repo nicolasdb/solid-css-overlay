@@ -16,6 +16,7 @@
     "css:config/identity/email/overlay.json",
     "css:config/identity/handler/account-admin.json",
     "css:config/identity/handler/default.json",
+    "css:config/identity/handler/invite.json",
     "css:config/identity/oidc/default.json",
     "css:config/identity/ownership/token.json",
     "css:config/identity/pod/static.json",

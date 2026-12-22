@@ -35,6 +35,13 @@ services:
       # gateway rate-limits /.account/.
       - OPEN_REGISTRATION=${OPEN_REGISTRATION:-}
       - BACKOFFICE_URL=${BACKOFFICE_URL:-}
+      - INTEGRATOR_URL=${INTEGRATOR_URL:-}
+      # Invitations by email (invite/), on only when the mail below is set: the
+      # origins of the backoffices that may call POST /.account/invite/ (comma-
+      # separated, https://host, no path), and how many invitations one
+      # account may send per hour (default 20).
+      - INVITE_CORS_ORIGINS=${INVITE_CORS_ORIGINS:-}
+      - INVITE_PER_HOUR=${INVITE_PER_HOUR:-}
     # The email sender, so "Forgot your password?" sends its link: SMTP_HOST,
     # SMTP_PORT, SMTP_USER, SMTP_PASS, EMAIL_FROM (email.env.example). Its own
     # git-ignored file, not .env, because it holds a password; absent, the
