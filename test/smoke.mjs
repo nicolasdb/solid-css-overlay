@@ -317,6 +317,8 @@ check(backoffice ? signUp.text === "Start here" && signUp.href === startHref : s
   `welcome: the first button is ${backoffice ? "Start here, to the backoffice" : "the server's own sign-up"} (got "${signUp.text}" ${signUp.href})`);
 const descriptor = await (await w.request.get(`${base}/.well-known/css/provider.json`)).json();
 check((descriptor.apps?.backoffice?.url || "") === backoffice, `provider.json: apps.backoffice is ${backoffice || "absent"}`);
+const integrator = process.env.INTEGRATOR_URL || "";
+check((descriptor.apps?.integrator?.url || "") === integrator, `provider.json: apps.integrator is ${integrator || "absent"}`);
 await shot(w, "11-welcome");
 await w.goto(`${base}/.account/login/password/forgot/`);
 await submitReady(w);

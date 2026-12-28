@@ -35,6 +35,7 @@ services:
       # gateway rate-limits /.account/.
       - OPEN_REGISTRATION=${OPEN_REGISTRATION:-}
       - BACKOFFICE_URL=${BACKOFFICE_URL:-}
+      - INTEGRATOR_URL=${INTEGRATOR_URL:-}
     # The email sender, so "Forgot your password?" sends its link: SMTP_HOST,
     # SMTP_PORT, SMTP_USER, SMTP_PASS, EMAIL_FROM (email.env.example). Its own
     # git-ignored file, not .env, because it holds a password; absent, the

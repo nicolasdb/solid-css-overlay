@@ -156,6 +156,9 @@ it lists; stock CSS has no such file, which means "nothing beyond Solid".
   "Start here" to it, and an account page with no pod points to it (not while
   an app is waiting for the sign-in). A welcome page an instance mounts from
   its design-system repo gets neither: it names its apps itself.
+- `apps.integrator` is listed only with `INTEGRATOR_URL` set (https):
+  `"apps": { "integrator": { "url": "https://hypers.example.org/hyperquest.html" } }`.
+  The backoffice links a member there ("Open the ideas board", which is HyperActive, `hyperquest.html`, the Hypers ideas board) once they have joined; nothing calls it.
 - **A public contract**: fields are only ever added, never renamed or removed.
   It grants nothing: the connector keeps `ONBOARD_CORS_ORIGINS`.
   `scripts/check-overrides.sh` checks it is served and agrees with
