@@ -47,6 +47,13 @@ jobs:
         working-directory: login-hint
         run: npm ci && npm test
 
+      - name: invite tests
+        working-directory: invite
+        run: npm ci && npm test
+
+      - name: when the invite route is offered
+        run: node --test test/invite-env.test.cjs
+
       - name: mcp-connector tests
         working-directory: mcp-connector
         run: npm ci && npm test
@@ -93,8 +100,21 @@ jobs:
 
       - name: smoke, subdomain pods (the image's default)
         # BACKOFFICE_URL here only: the folder run checks the pages without one.
-        env: { POD_LAYOUT: subdomain, TRY_NETWORK: host, CHROMIUM_PATH: /usr/bin/google-chrome, BACKOFFICE_URL: "https://backoffice.invalid/" }
+        # Mail too, to a sink on the runner: the invite journey runs only with it.
+        env:
+          POD_LAYOUT: subdomain
+          TRY_NETWORK: host
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          BACKOFFICE_URL: "https://backoffice.invalid/"
+          SMTP_HOST: 127.0.0.1
+          SMTP_PORT: "2587"
+          SMTP_USER: u
+          SMTP_PASS: p
+          EMAIL_FROM: smoke@example.org
+          INVITE_CORS_ORIGINS: http://localhost:3123
+          SMOKE_SINK: http://127.0.0.1:2599
         run: |
+          node test/smtp-sink.mjs &
           test/try-local.sh 3123
           node test/smoke.mjs http://localhost:3123 test/shots/subdomain
           test/root-acl.sh 3123

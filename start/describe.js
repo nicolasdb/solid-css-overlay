@@ -11,6 +11,7 @@
 //     the same layout fact for the pages. Until 7.2.0-6 a suffix instance had
 //     to mount its own copy, and forgetting it showed wrong addresses.
 const fs = require("fs");
+const { inviteBackoffice } = require("./invite-env.js");
 
 const env = process.env;
 const layout = /(^|\/)suffix\.json$/.test(env.CSS_CONFIG || "") ? "suffix" : "subdomain";
@@ -66,6 +67,13 @@ if (backoffice) {
   } else {
     console.warn(`[solid-css-overlay] BACKOFFICE_URL ignored: not an https:// address (${backoffice})`);
   }
+}
+
+// The invitation endpoint (invite/, docs/adr-drafts/invite-by-email.md): listed
+// only when start/invites.js turns it on. An absolute URL: the app that calls
+// it is on another origin.
+if (env.CSS_BASE_URL && inviteBackoffice(env)) {
+  descriptor.invite = { endpoint: new URL(".account/invite/", env.CSS_BASE_URL.replace(/\/?$/, "/")).href };
 }
 
 const write = (path, text) => {

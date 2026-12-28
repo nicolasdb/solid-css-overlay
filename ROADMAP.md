@@ -37,6 +37,14 @@ the overlay or solid-backoffice, is ADR 012's open question. The page says plain
 
 It asks for the password again before deleting.
 
+## Invite by email: what is left
+
+**Done (invite/, docs/adr-drafts/invite-by-email.md):** `POST /.account/invite/`
+for a collective's owner, one mail with the collective's invitation link; the
+person makes their own account. **Left:** the draft goes to solid-kit as an ADR;
+a limit on the route in the Caddy template (stock Caddy has no rate limit, it
+takes a module in `gateway-caddy/`).
+
 ## Smaller
 
 - **The connector's routes in the nginx template**: `mcp.<host>`, and

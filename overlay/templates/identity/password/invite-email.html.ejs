@@ -1,0 +1,7 @@
+<%# The mail an invitation sends (invite/): not an override, no stock counterpart. Variables: link (the
+    backoffice's invitation page), collective (its address), server (this server's host). The plain-text part
+    is written by InviteHandler. -%>
+<p>The people who run <%= collective %> invite you to join their collective.</p>
+<p><a href="<%= link %>">Open the invitation</a></p>
+<p>There you choose a username and a passphrase, which makes your account and your own pod on <%= server %>. If you already have an account, sign in instead. Then ask to join.</p>
+<p>If you were not expecting this, ignore this mail: nothing has been created for you.</p>

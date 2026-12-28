@@ -28,6 +28,16 @@
 #     default   $http_authorization;
 # }
 
+# Invitations by email (invite/, README): each one sends a mail from the
+# server's address, so one caller gets 10 a minute here, on top of the server's
+# own limits. An empty key is not limited, so every other request passes.
+# POST only: a browser asks first with OPTIONS, which sends nothing.
+map $request_method:$uri $invite_client {
+    POST:/.account/invite/  $binary_remote_addr;
+    default                 "";
+}
+limit_req_zone $invite_client zone={{INSTANCE_NAME}}_invite:1m rate=10r/m;
+
 server {
     listen       80;
     listen  [::]:80;
@@ -67,6 +77,9 @@ server {
 
     # Files people put in their pods.
     client_max_body_size 100m;
+
+    limit_req zone={{INSTANCE_NAME}}_invite burst=10 nodelay;
+    limit_req_status 429;
 
     # The account admin route (solid-kit ADR 012) is for the server's own
     # terminal (scripts/admin.sh calls it from inside the container). It needs

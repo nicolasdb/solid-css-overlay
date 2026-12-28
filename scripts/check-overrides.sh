@@ -77,6 +77,9 @@ if [ -n "$url" ]; then
     # `register`, when listed, must point at the account API and name the layout.
     node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); const r = d.capabilities.register; if (r && (r.path !== d.capabilities.account.path || r.podNames !== d.layout)) process.exit(1)' <<<"$desc" \
       && ok "register (if offered) agrees with account and layout" || bad "register disagrees with the account path or the layout"
+    # `invite`, when listed, must be an absolute https or http URL on the account path.
+    node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); const i = d.invite; if (i && !/^https?:\/\/[^/]+\/\.account\/invite\/$/.test(i.endpoint)) process.exit(1)' <<<"$desc" \
+      && ok "invite (if offered) is an absolute URL on /.account/invite/" || bad "invite.endpoint is not an absolute /.account/invite/ URL"
     grep -q "podLayout = \"$layout\"" <<<"$(curl -fsS "$url/.well-known/css/scripts/pod-layout.js")" \
       && ok "pod-layout.js says $layout too" || bad "pod-layout.js disagrees with provider.json ($layout)"
   fi

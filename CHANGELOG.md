@@ -4,6 +4,22 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
+## Unreleased
+
+- **Invite a person by email** (`invite/`, a fourth component). `POST
+  /.account/invite/` with `{email, collective}`, from a backoffice allowed by
+  `INVITE_CORS_ORIGINS`, mails the person a link to the collective's invitation
+  page on `BACKOFFICE_URL`. It creates nothing: the person makes their own
+  account and pod there. Only the owner of the pod whose root holds the
+  collective's description can call it. Limits, kept across restarts: 20 per
+  account per hour (`INVITE_PER_HOUR`), 200 per day for the server
+  (`INVITE_PER_DAY`, a quarter of it per account), 3 per day to one address. Off unless `SMTP_HOST`,
+  `BACKOFFICE_URL` and `INVITE_CORS_ORIGINS` are all set; `provider.json` then
+  gains `invite.endpoint`. The nginx template limits the route by caller too.
+  An instance that mounts its own copy of the config adds the import
+  `css:config/identity/handler/invite.json`.
+  Draft ADR: `docs/adr-drafts/invite-by-email.md`.
+
 ## 7.3.0-15 — 2026-12-18
 
 - **Connector: the pull tells the collective's channel what came in**

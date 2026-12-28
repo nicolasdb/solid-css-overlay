@@ -31,7 +31,7 @@ there, only without this overlay's extras.
 | **The welcome page** | Ours, or the vertical's from its design-system repo, put at the root at every start (`start/welcome.js`). |
 | **The root is public read only** | The root `.acl` written on first start (`overlay/root/.acl`) lets the public read the root, not write to it. Stock gives the public Read, Write, Append and Control there. First start only: an older instance fixes its own, [`docs/root-acl.md`](docs/root-acl.md). |
 | **The README a new pod starts with** | Ours: what is in the pod, what is public, how sharing and agents work, no Databrowser. Or the vertical's, from the same repo. |
-| **CSS itself** | Untouched, with one temporary exception. Files are added where stock CSS already looks (`templates/`), plus one config and three components (solid-kit ADR 012 says why the second, ADR 016 why the third). |
+| **CSS itself** | Untouched, with one temporary exception. Files are added where stock CSS already looks (`templates/`), plus one config and four components (solid-kit ADR 012 says why the second, ADR 016 why the third, `docs/adr-drafts/invite-by-email.md` the fourth). |
 | **One upstream fix, until CSS releases it** | CSS 7.3.0 stops every hour or so when it cleans up expired login sessions (CSS issue #2297). The image replaces one stock file with the upstream fix (PR #2298), nothing more: [`css-patches/`](css-patches/), [solid-kit ADR 014](https://github.com/nicolasdb/solid-kit/blob/main/docs/adr/014-temporary-upstream-patch-css-lock-wrapper.md). It goes away with the first CSS release that has the fix. Check a server: `docker exec <container> cmp /opt/css-patches/2297-lock-wrapper/LockingResourceStore.js /community-server/dist/storage/LockingResourceStore.js` prints nothing when the fix is live. |
 
 `config/suffix.json` keeps pods as folders (`https://<server>/<name>/`), for an
@@ -156,6 +156,11 @@ it lists; stock CSS has no such file, which means "nothing beyond Solid".
   "Start here" to it, and an account page with no pod points to it (not while
   an app is waiting for the sign-in). A welcome page an instance mounts from
   its design-system repo gets neither: it names its apps itself.
+- `invite` is listed only when the instance can send mail (`SMTP_HOST`), has a
+  backoffice (`BACKOFFICE_URL`) and lets one call (`INVITE_CORS_ORIGINS`):
+  `"invite": { "endpoint": "https://pod.example.org/.account/invite/" }`, an
+  absolute URL. See "Invite a person by email" below. No entry, no invitation
+  offered.
 - **A public contract**: fields are only ever added, never renamed or removed.
   It grants nothing: the connector keeps `ONBOARD_CORS_ORIGINS`.
   `scripts/check-overrides.sh` checks it is served and agrees with
@@ -353,6 +358,53 @@ volume. The welcome page is rewritten on the next first start. Put
 `mcp-connector/identities.json` back to `{}` too: its agents' accounts are
 gone. **Never on an instance with real accounts.**
 
+### Invite a person by email
+
+A collective owner signed in to the backoffice invites a person by typing an
+address. The backoffice (another origin, same site) POSTs `{ "email",
+"collective" }` to `/.account/invite/` with the account cookie, and the server
+sends that address one mail with a link to
+`<backoffice>/?collective=<collective URL>`.
+
+The server creates nothing. On that page the person chooses a username and a
+passphrase, which makes their account and pod, or signs in if they have an
+account; then they ask to join, and the owner accepts them as usual. The
+server never looks up whether the address has an account, so the owner cannot
+learn it.
+
+Answers: `202 {}`, `400`, `401`, `403` (not the owner of a collective at that
+address), `429 { "error": "account" | "address" | "server" }` (which limit),
+`502 { "error": "mail" }` (the mail did not go; it counts for the hour, and
+for the other limits too unless the mail server was never reached or refused
+the sign-in). The component is `invite/`; the
+decision and what was rejected, `docs/adr-drafts/invite-by-email.md`.
+
+Configuration, in the instance's `.env` (`instance-template/.env.example`).
+The route exists only with the first three set:
+
+- `SMTP_HOST` and the other mail settings (`email.env`).
+- `BACKOFFICE_URL`: the backoffice the mail links to, https.
+- `INVITE_CORS_ORIGINS`: the backoffice origins allowed to call, comma
+  separated, `https://host` with no path. A start with a malformed origin
+  fails with the reason.
+- `INVITE_PER_HOUR`: invitations one account may send per hour, default 20.
+- `INVITE_PER_DAY`: invitations the whole server may send per day, default 200.
+  One account may send a quarter of it.
+
+An instance that mounts its own copy of `config/instance.json` or `suffix.json`
+adds the import `css:config/identity/handler/invite.json` to that file itself (the
+one `CSS_CONFIG` names); without it the route stays off.
+
+One address gets at most 3 invitations a day, whoever sends them and whatever
+its `+tag`. The counts
+are on disk, under hashed names, and expire by themselves.
+
+**Who can invite**: the account that owns the pod, when `collective.ttl` or
+`config.ttl` at its root declares a collective. Where anyone can sign up,
+anyone can write such a file, so the limits above are what protects the
+server's mail address. Limit the route and the sign-ups at the gateway as well:
+`gateway-vhost.conf.tmpl` has a limit for the route; stock Caddy has none.
+
 ## Working on the image
 
 ```sh
@@ -362,9 +414,16 @@ test/try-local.sh 3123                               # subdomain pods
 node test/smoke.mjs http://localhost:3123 test/shots/subdomain
 POD_LAYOUT=suffix test/try-local.sh 3124             # folder pods
 POD_LAYOUT=suffix node test/smoke.mjs http://localhost:3124 test/shots/suffix
+# The invite journey runs only with mail: start the sink, then both servers with
+#   SMTP_HOST=127.0.0.1 SMTP_PORT=2587 SMTP_USER=u SMTP_PASS=p EMAIL_FROM=smoke@example.org
+#   INVITE_CORS_ORIGINS=http://localhost:<port> BACKOFFICE_URL=https://backoffice.invalid/
+#   TRY_NETWORK=host
+# and each smoke run with SMOKE_SINK=http://127.0.0.1:2599. Without SMOKE_SINK it is skipped.
+node test/smtp-sink.mjs &
 (cd pod-name-guard && npm ci && npm test)
 (cd account-admin && npm ci && npm test)
 (cd login-hint && npm ci && npm test)
+(cd invite && npm ci && npm test)
 (cd mcp-connector && npm ci && npm test)
 scripts/check-overrides.sh                           # stock templates we replace, unchanged?
 ```
@@ -386,12 +445,13 @@ The skin audit (contrast, complete slot set) lives in solid-kit:
 | `pod-name-guard/` | component 1: pod names that make valid hostnames |
 | `account-admin/` | component 2: list accounts, delete one with its pods (solid-kit ADR 012) |
 | `login-hint/` | component 3: the consent page's client info plus the app's OIDC `login_hint`, to preselect that WebID |
+| `invite/` | component 4: `POST /.account/invite/`, a collective owner invites a person by email (`docs/adr-drafts/invite-by-email.md`) |
 | `admin/admin.js`, `scripts/admin.sh` | the account admin's terminal tool, and its launcher on an instance |
 | `upstream-baseline.sha256`, `scripts/check-overrides.sh` | the stock templates `overlay/` replaces, hashed |
-| `test/` | `try-local.sh` (runs the image) + `smoke.mjs` (a real browser, both layouts) |
+| `test/` | `try-local.sh` (runs the image) + `smoke.mjs` (a real browser, both layouts) + `smtp-sink.mjs` (a local catch-all mail server for the invite journey) |
 | `instance-template/` | what an instance runs from (its checkout): compose, `.env.example`, `email.env.example`, `update.sh`, the Caddy and nginx gateway templates |
 | `overlay-template/` | what the `pods/` folder of a vertical's design-system repo starts from (ADR 011) |
-| `start/` | the image's entrypoint: writes `provider.json`, `pod-layout.js`, the email sender, the admin route and the welcome page, then runs stock CSS |
+| `start/` | the image's entrypoint: writes `provider.json`, `pod-layout.js`, the email sender, the admin route, the invite route and the welcome page, then runs stock CSS |
 | `gateway-caddy/` | Caddy + the OVH DNS module, for the wildcard certificate |
 | `docs/` | `admin/` (account admin: tutorial, how-to, reference, explanation), `collectives/` (a collective's own account, WebID on its domain, pod), `faq.md` (sign-in lifetimes, consent), install briefs for one VPS (`handoff-mapsofmaking.md`, `handoff-pocpod0.md`) |
 | `ROADMAP.md` | planned features: self-service erasure (the right to erasure), smaller items, what the next stock CSS (8.0) will ask |

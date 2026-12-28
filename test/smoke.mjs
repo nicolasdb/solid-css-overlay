@@ -397,6 +397,65 @@ await shot(w, "12-forgot");
   check(again.status < 300, `account admin: pod name "${doomed}" can be taken again (${again.status} ${again.json.message || ""})`);
 }
 
+// The invite journey (invite/): needs an instance started with mail, pointing at test/smtp-sink.mjs,
+// a BACKOFFICE_URL, and INVITE_CORS_ORIGINS holding this base's origin (the page below is the "backoffice").
+//   node test/smtp-sink.mjs & SMTP_HOST=host.docker.internal SMTP_PORT=2587 SMTP_USER=u SMTP_PASS=p \
+//     EMAIL_FROM=smoke@example.org BACKOFFICE_URL=https://backoffice.invalid/ \
+//     INVITE_CORS_ORIGINS=http://localhost:3123 test/try-local.sh 3123
+//   SMOKE_SINK=http://127.0.0.1:2599 BACKOFFICE_URL=https://backoffice.invalid/ node test/smoke.mjs ...
+const sink = process.env.SMOKE_SINK;
+if (sink) {
+  const provider = await (await fetch(`${base}/.well-known/css/provider.json`)).json();
+  check(provider.invite?.endpoint === `${base}/.account/invite/`, `invite: provider.json offers ${base}/.account/invite/ (got ${JSON.stringify(provider.invite)})`);
+  await fetch(`${sink}/mails`, { method: "DELETE" });
+  // A quiet page of the signed-in context (the main one may be mid-redirect): asks from this origin.
+  const owner = await desk.newPage();
+  await owner.goto(`${base}/.well-known/css/provider.json`);
+  const collective = `${podUrl("nicolas")}collective.ttl`;
+  const ask = (body, cookie = true) => owner.evaluate(async ([url, payload, credentials]) => {
+    const res = await fetch(url, { method: "POST", credentials, headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  }, [`${base}/.account/invite/`, body, cookie ? "include" : "omit"]);
+  const invitee = `invited-${Date.now()}@example.org`;
+  check((await ask({ email: invitee, collective }, false)).status === 401, "invite: no cookie, 401");
+  check((await ask({ email: invitee, collective: `${podUrl("someone-elses")}collective.ttl` })).status === 403, "invite: a pod the account does not own, 403");
+  check((await ask({ email: "nope", collective })).status === 400, "invite: a bad email, 400");
+  check((await ask({ email: invitee, collective })).status === 403, "invite: the owner's pod, but no collective there, 403");
+  // The owner writes the collective's description, with a client credentials token as an app would.
+  const token = await page.request.post(accountControls.account.clientCredentials, { data: { name: "smoke", webId: card } });
+  const { id, secret } = await token.json();
+  const put = await owner.evaluate(async ([oidc, basic, url]) => {
+    const answer = await fetch(oidc, { method: "POST", headers: { authorization: `Basic ${basic}`, "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=client_credentials&scope=webid" });
+    const { access_token } = await answer.json();
+    const res = await fetch(url, {
+      method: "PUT", headers: { authorization: `Bearer ${access_token}`, "content-type": "text/turtle" },
+      body: "<#smoke> a <https://w3id.org/solid-collective/vocab#Collective>.",
+    });
+    return res.status;
+  }, [`${base}/.oidc/token`, Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString("base64"), collective]);
+  check(put === 201, `invite: the owner writes collective.ttl (${put})`);
+  const made = await ask({ email: invitee, collective });
+  check(made.status === 202 && JSON.stringify(made.json) === "{}", `invite: 202 and nothing else (${made.status} ${JSON.stringify(made.json)})`);
+  // The signed-in owner's own address has an account: the answer is the same.
+  const known = await ask({ email, collective });
+  check(known.status === made.status && JSON.stringify(known.json) === JSON.stringify(made.json), `invite: an address with an account gets the same answer (${known.status} ${JSON.stringify(known.json)})`);
+  const mails = await (await fetch(`${sink}/mails`)).json();
+  check(mails.length === 2 && mails[0].to.includes(invitee) && mails[1].to.includes(email), `invite: one mail each (${mails.length})`);
+  const link = (mails[0]?.raw.match(/href="([^"]+)"/) || ["", ""])[1].replace(/&amp;/g, "&");
+  const wanted = `${new URL(backoffice).href}?collective=${encodeURIComponent(collective)}`;
+  check(link === wanted, `invite: the mail links to the backoffice's invitation page (${link})`);
+  // Nothing was made for the person: their address is free for the account they make themselves.
+  const { controls: open } = await (await fetch(`${base}/.account/`, { headers: { accept: "application/json" } })).json();
+  const { authorization } = await (await fetch(open.account.create, { method: "POST" })).json();
+  const auth = { authorization: `CSS-Account-Token ${authorization}`, accept: "application/json" };
+  const { controls: theirs } = await (await fetch(`${base}/.account/`, { headers: auth })).json();
+  const login = await fetch(theirs.password.create, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ email: invitee, password: "invited-pass-123" }) });
+  check(login.ok, `invite: the person makes their own account with that address (${login.status})`);
+  const statuses = [];
+  for (let i = 0; i < 3; i++) statuses.push(await ask({ email: invitee, collective }));
+  check(statuses.map((s) => s.status).join() === "202,202,429" && statuses[2].json?.error === "address", `invite: the fourth mail to one address in a day is refused (${statuses.map((s) => s.status)})`);
+}
+
 check(pageErrors.length === 0, `no script errors in the pages${pageErrors.length ? `: ${pageErrors.join(" | ")}` : ""}`);
 await browser.close();
 
