@@ -3,6 +3,7 @@ import type {
   AccountLoginStorage,
   AuxiliaryStrategy,
   DataAccessor,
+  IdentifierStrategy,
   JsonInteractionHandlerInput,
   JsonRepresentation,
   PasswordStore,
@@ -14,11 +15,18 @@ import type {
 } from '@solid/community-server';
 import {
   BadRequestHttpError,
+  ConflictHttpError,
+  createErrorMessage,
+  ensureTrailingSlash,
   ForbiddenHttpError,
   getLoggerFor,
   isContainerIdentifier,
+  isSystemError,
   JsonInteractionHandler,
   NotFoundHttpError,
+  PIM,
+  RDF,
+  toCanonicalUriPath,
 } from '@solid/community-server';
 
 /** One account as the admin tools show it. */
@@ -27,6 +35,12 @@ export interface AccountSummary {
   emails: string[];
   pods: string[];
   webIds: string[];
+}
+
+/** What deleting it would take, pod by pod, and why the server refuses, if it does. */
+export interface AccountCheck extends AccountSummary {
+  contents: { pod: string; found: boolean; resources: number }[];
+  refused?: string;
 }
 
 /**
@@ -40,6 +54,7 @@ export interface AccountSummary {
  *
  * POST `{ "token": "...", "action": "list" }` or
  * POST `{ "token": "...", "action": "delete", "email": "..." }` (or `accountId`).
+ * "check" instead of "delete" says what a deletion would do and changes nothing.
  *
  * WHO MAY: whoever can read the token, i.e. has a shell on the server. The
  * token is random, written at every start by start/admins.js into this
@@ -49,6 +64,11 @@ export interface AccountSummary {
  * (ADMIN_EMAILS), dropped before release: stock CSS never verifies a login's
  * email, so a listed address nobody had signed up with yet made whoever took
  * it first an admin, and ssh already says who runs the server.
+ *
+ * Never deleted: a pod that holds, or lies inside, something that is not the
+ * account's. With folder pods every other pod, and CSS's own `.internal/`, is
+ * inside the root pod, and a test account was found owning that one (issue
+ * 80). Every pod is checked before the first deletion; one problem is a 409.
  *
  * Deletion order, and why:
  * 1. Each pod's resources are deleted depth first through the resource store,
@@ -83,6 +103,8 @@ export class AccountAdminHandler extends JsonInteractionHandler {
   private readonly auxiliaryStrategy: AuxiliaryStrategy;
   private readonly locker: ReadWriteLocker;
   private readonly token: Buffer;
+  private readonly baseUrl: string;
+  private readonly identifierStrategy: IdentifierStrategy;
   private readonly accountsContainer: ResourceIdentifier;
 
   /**
@@ -96,6 +118,7 @@ export class AccountAdminHandler extends JsonInteractionHandler {
    * @param locker - The resource locker the store uses.
    * @param token - The secret a caller must send. Shorter than 32 characters: every call is refused.
    * @param baseUrl - The server's base URL, where CSS keeps its internal storage (`.internal/`).
+   * @param identifierStrategy - Tells which URLs this server serves.
    */
   public constructor(
     accountStorage: AccountLoginStorage<Record<string, never>>,
@@ -108,6 +131,7 @@ export class AccountAdminHandler extends JsonInteractionHandler {
     locker: ReadWriteLocker,
     token: string,
     baseUrl: string,
+    identifierStrategy: IdentifierStrategy,
   ) {
     super();
     this.accountStorage = accountStorage;
@@ -118,6 +142,8 @@ export class AccountAdminHandler extends JsonInteractionHandler {
     this.accessor = accessor;
     this.auxiliaryStrategy = auxiliaryStrategy;
     this.locker = locker;
+    this.baseUrl = baseUrl;
+    this.identifierStrategy = identifierStrategy;
     this.token = Buffer.from(token ?? '');
     // Where config/storage/key-value/resource-store.json (JsonResourceStorage,
     // container /.internal/) and identity/handler/storage/default.json
@@ -131,11 +157,14 @@ export class AccountAdminHandler extends JsonInteractionHandler {
     if (input.action === 'list') {
       return { json: { accounts: await this.list() } as never };
     }
+    if (input.action === 'check') {
+      return { json: { check: await this.check(await this.findTarget(input)) } as never };
+    }
     if (input.action === 'delete') {
       const deleted = await this.delete(await this.findTarget(input));
       return { json: { deleted } as never };
     }
-    throw new BadRequestHttpError('"action" is "list" or "delete".');
+    throw new BadRequestHttpError('"action" is "list", "check" or "delete".');
   }
 
   private checkToken(sent: unknown): void {
@@ -149,6 +178,14 @@ export class AccountAdminHandler extends JsonInteractionHandler {
   }
 
   private async list(): Promise<AccountSummary[]> {
+    const accounts: AccountSummary[] = [];
+    for (const id of await this.accountIds()) {
+      accounts.push(await this.summary(id));
+    }
+    return accounts;
+  }
+
+  private async accountIds(): Promise<string[]> {
     // NOT accountStorage.entries('account'). That walks every document under
     // CSS's /.internal/ through the resource store, the lock files included
     // (they live in the same container), and on 7.3.0 it stalled until "Lock
@@ -171,11 +208,7 @@ export class AccountAdminHandler extends JsonInteractionHandler {
         throw error;
       }
     }
-    const accounts: AccountSummary[] = [];
-    for (const id of ids) {
-      accounts.push(await this.summary(id));
-    }
-    return accounts;
+    return ids;
   }
 
   private async summary(accountId: string): Promise<AccountSummary> {
@@ -206,10 +239,89 @@ export class AccountAdminHandler extends JsonInteractionHandler {
     throw new BadRequestHttpError('Say which account: "email" or "accountId".');
   }
 
-  private async delete(accountId: string): Promise<AccountSummary> {
+  private async check(accountId: string): Promise<AccountCheck> {
     const summary = await this.summary(accountId);
+    const own = summary.pods.map(comparable);
+    const others = own.length > 0 ? await this.otherPods(accountId) : new Map<string, string>();
+    const contents: AccountCheck['contents'] = [];
+    const problems: string[] = [];
     for (const pod of summary.pods) {
-      await this.deletePod({ path: pod });
+      const root = { path: ensureTrailingSlash(pod) };
+      if (!this.identifierStrategy.supportsIdentifier(root)) {
+        // The accessor says "not found" for these: the account would go and its data stay.
+        problems.push(`${pod} is not an address of this server (did its base URL change?)`);
+        continue;
+      }
+      const { found, resources, storages } = await this.measure(root);
+      contents.push({ pod, found, resources });
+      const at = comparable(pod);
+      if (comparable(this.baseUrl).startsWith(at)) {
+        problems.push(`${pod} is the server's base URL, everything is under it`);
+      }
+      // Each ends in a slash, so whole segments are compared: /ann/ does not hold /anna/.
+      const foreign = [ ...others ].filter(([ other ]): boolean => other.startsWith(at) || at.startsWith(other))
+        .map(([ , name ]): string => name);
+      // A pod whose account is gone has no record, but its metadata still says it is one.
+      foreign.push(...storages.filter((path): boolean => !own.includes(comparable(path)) && !others.has(comparable(path)))
+        .map((path): string => `${path} (no account)`));
+      if (foreign.length > 0) {
+        problems.push(`${pod} holds, or lies inside, pods that are not this account's: ` +
+          `${foreign.slice(0, 10).join(', ')}${foreign.length > 10 ? ` and ${foreign.length - 10} more` : ''}`);
+      }
+    }
+    return { ...summary, contents, ...problems.length > 0 && { refused: problems.join('; ') }};
+  }
+
+  /** Every other account's pods: comparable address -> what to call it. Refuses if one account cannot be read. */
+  private async otherPods(accountId: string): Promise<Map<string, string>> {
+    const others = new Map<string, string>();
+    try {
+      const ids = await this.accountIds();
+      if (!ids.includes(accountId)) {
+        throw new NotFoundHttpError('the accounts folder does not list this one');
+      }
+      for (const id of ids.filter((other): boolean => other !== accountId)) {
+        for (const { baseUrl } of await this.podStore.findPods(id)) {
+          others.set(comparable(baseUrl), `${baseUrl} (account ${id})`);
+        }
+      }
+    } catch (error: unknown) {
+      throw new ConflictHttpError(`The other accounts cannot all be read: ${createErrorMessage(error)}`);
+    }
+    return others;
+  }
+
+  /** Counts folders and documents (not their .acl and .meta), and finds the pod roots among them, itself included. */
+  private async measure(root: ResourceIdentifier): Promise<{ found: boolean; resources: number; storages: string[] }> {
+    const total = { found: false, resources: 0, storages: [] as string[] };
+    try {
+      const types = (await this.accessor.getMetadata(root)).getAll(RDF.terms.type);
+      total.found = true;
+      total.storages = types.some((type): boolean => type.value === PIM.Storage) ? [ root.path ] : [];
+    } catch (error: unknown) {
+      throwUnlessGone(error);
+    }
+    for (const child of await this.listChildren(root)) {
+      const inner = isContainerIdentifier(child) ? await this.measure(child) : { resources: 0, storages: []};
+      total.resources += 1 + inner.resources;
+      total.storages.push(...inner.storages);
+    }
+    return total;
+  }
+
+  private async delete(accountId: string): Promise<AccountSummary> {
+    const { contents, refused, ...summary } = await this.check(accountId);
+    if (refused) {
+      throw new ConflictHttpError(`Account ${accountId} is not deleted: ${refused}.`);
+    }
+    // Innermost first: the store refuses to delete a pod root met inside another pod.
+    const depth = (pod: string): number => comparable(pod).length;
+    for (const pod of [ ...summary.pods ].sort((left, right): number => depth(right) - depth(left))) {
+      await this.deletePod({ path: ensureTrailingSlash(pod) });
+    }
+    // Without its account, a pod made meanwhile would keep its name taken for good.
+    if ((await this.podStore.findPods(accountId)).length > summary.pods.length) {
+      throw new ConflictHttpError(`Account ${accountId} got a new pod during its deletion: run it again.`);
     }
     await this.accountStorage.delete('account', accountId);
     this.logger.info(`Deleted account ${accountId} (${summary.emails.join(', ') || 'no login'}), ` +
@@ -257,13 +369,35 @@ export class AccountAdminHandler extends JsonInteractionHandler {
    */
   private async listChildren(container: ResourceIdentifier): Promise<ResourceIdentifier[]> {
     const children: ResourceIdentifier[] = [];
-    for await (const metadata of this.accessor.getChildren(container)) {
-      const child = { path: metadata.identifier.value };
-      if (!this.auxiliaryStrategy.isAuxiliaryIdentifier(child)) {
-        children.push(child);
+    try {
+      for await (const metadata of this.accessor.getChildren(container)) {
+        const child = { path: metadata.identifier.value };
+        if (!this.auxiliaryStrategy.isAuxiliaryIdentifier(child)) {
+          children.push(child);
+        }
       }
+    } catch (error: unknown) {
+      // No folder, nothing to delete: an account must not outlive its pod's folder (issue 80).
+      throwUnlessGone(error);
     }
     // Listed first, deleted after: a folder is not changed under its iterator.
     return children;
   }
+}
+
+/** Not found, in CSS's words or the file system's (FileDataAccessor.getChildren). No permission or a bad disk is not. */
+function throwUnlessGone(error: unknown): void {
+  if (!NotFoundHttpError.isInstance(error) && !(isSystemError(error) && error.code === 'ENOENT')) {
+    throw error;
+  }
+}
+
+/**
+ * One form for all spellings of a pod's address (host case, default port,
+ * percent-encoding, slashes), for comparing only. No scheme: a server moved
+ * from http to https serves the same folders.
+ */
+function comparable(url: string): string {
+  const { host, pathname } = new URL(url);
+  return host + ensureTrailingSlash(toCanonicalUriPath(pathname.replaceAll(/\/+/gu, '/')));
 }

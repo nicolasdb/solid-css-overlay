@@ -4,7 +4,7 @@
 #
 #   scripts/admin.sh                         the TUI: list, sort, filter, select, delete
 #   scripts/admin.sh list [--json]
-#   scripts/admin.sh delete <email|accountId>... --yes [--json]
+#   scripts/admin.sh delete <email|accountId>... --dry-run|--yes [--json]
 #
 # Deleting an account takes all its pods and everything in them (the names are
 # free again), its logins, WebID links and client credentials. Cannot be

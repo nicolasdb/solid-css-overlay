@@ -28,7 +28,7 @@ need its own answer to "who is this?" (ADR 012).
 CSS instance today, nobody can do it, not even an admin.
 
 **Shape.** "Delete my account" on the person's own account page, on the same
-deletion as above, limited to their own account and opened by their own
+deletion as above (with its refusals, `docs/admin/reference.md`), limited to their own account and opened by their own
 sign-in instead of the server's token. Where the button lives,
 the overlay or solid-backoffice, is ADR 012's open question. The page says plainly what goes:
 - their pods and everything in them;
