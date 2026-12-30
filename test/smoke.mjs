@@ -487,7 +487,7 @@ await shot(w, "12-forgot");
     fs.writeFileSync(file, JSON.stringify(doc));`);
   const said = refusal("delete", doomedEmail, `${rootName}@example.org`, "--yes");
   // With folder pods the other account is refused too: its pod lies inside the root pod.
-  check(new RegExp(`${layout === "subdomain" ? 1 : 2} of 2 account\\(s\\) refused`).test(said) && said.includes(`${base}/ is the server's base URL`), `account admin: an account owning the base URL is refused (${said.trim().split("\n").pop()})`);
+  check(new RegExp(`${layout === "subdomain" ? 1 : 2} of 2 account\\(s\\) refused`).test(said) && said.includes(`${base}/ holds the server's own data`), `account admin: an account owning the base URL is refused (${said.trim().split("\n").pop()})`);
   inside(`require("fs").copyFileSync("/tmp/root-record", "${record}")`);
   const kept = admin("delete", doomedEmail, "--dry-run")[0];
   check(kept?.contents?.[0]?.resources === dry?.contents?.[0]?.resources, "account admin: after those, the other account's pod is whole");

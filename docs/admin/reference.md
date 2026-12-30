@@ -63,7 +63,7 @@ accounts about to go.
 | 400 | no action, or no email or accountId |
 | 403 | the token is wrong or missing, or the server has none |
 | 404 | no such account; or, from outside, the gateway refuses the path |
-| 409 | the deletion would touch something that is not the account's, or the accounts cannot all be read (below); or the account got a new pod during its deletion |
+| 409 | the deletion would touch something that is not the account's, or the accounts cannot all be read (below); or the account got a new pod, or one of its pods a new file, during its deletion |
 
 The token is 43 characters, random, renewed at every start by
 `start/admins.js`. It is written, mode 600, into
@@ -74,19 +74,33 @@ container's filesystem, not in the data volume.
 ## What a deletion refuses
 
 Checked for every pod of the account before the first deletion. One reason
-refuses the whole account, and nothing is deleted.
+refuses the whole account, and nothing is deleted. Each pod is checked again
+just before its own deletion; a reason that appeared meanwhile stops there,
+and the account stays.
 
 | Refused when a pod of the account | |
 |---|---|
-| is the server's base URL | whatever the layout: CSS keeps its accounts and keys under it |
-| holds, is, or lies inside a pod of another account | whole path segments: `/ann/` does not hold `/anna/` |
-| holds a pod no account owns | a folder CSS marked as a storage |
+| is the server's base URL, or is in its `.internal/` | whatever the layout: CSS keeps its accounts and keys there |
+| holds, is, or lies inside a pod of another account | whole path segments: `/ann/` does not hold `/anna/`. A pod folder that is a link into this pod counts as inside it |
+| holds a pod no account owns | a folder CSS marked as a storage, whatever address the mark carries. A folder without the mark cannot be told from the pod's own |
+| is, holds, or lies behind a symbolic link | any folder on the path counts, the data folder included. Links from elsewhere into the pod are not looked for, except another account's pod folder. Mounts and hard links are not seen |
 | is not under the server's base URL | its data could not be found, and would stay |
 
-It is also refused when the other accounts cannot all be read. Addresses are
-compared without the scheme, and whatever their host case, default port,
-percent-encoding or slashes. A pod whose folder is not found has nothing to
-delete, and the account goes; any other error reading it stops the deletion.
+It is also refused when another account's record cannot be read, or gives no
+list of pods. An account without a pod has an empty list, which is fine.
+Addresses are compared without the scheme, and whatever their host case,
+default port, percent-encoding or slashes.
+
+A pod whose folder is not found has nothing to delete, and the account goes.
+Its address is not touched, even if someone takes the name during the
+deletion. Any other error reading a pod stops the deletion.
+
+What stays possible: two deletions of the same account run at once, one
+finishes a pod while the other is still inside it, and someone takes that name
+in the same moment. The slower deletion can then delete from the new pod. Run
+one at a time.
+
+The numbers count folders and documents, not `.acl` and `.meta` files.
 
 ## What a deletion removes
 

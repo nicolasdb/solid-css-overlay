@@ -1,8 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import type {
   AccountLoginStorage,
   AuxiliaryStrategy,
   DataAccessor,
+  FileIdentifierMapper,
   IdentifierStrategy,
   JsonInteractionHandlerInput,
   JsonRepresentation,
@@ -17,6 +20,7 @@ import {
   BadRequestHttpError,
   ConflictHttpError,
   createErrorMessage,
+  encodeUriPathComponents,
   ensureTrailingSlash,
   ForbiddenHttpError,
   getLoggerFor,
@@ -36,6 +40,8 @@ export interface AccountSummary {
   pods: string[];
   webIds: string[];
 }
+
+interface Contents { found: boolean; resources: number; storages: string[]; links: string[] }
 
 /** What deleting it would take, pod by pod, and why the server refuses, if it does. */
 export interface AccountCheck extends AccountSummary {
@@ -68,7 +74,8 @@ export interface AccountCheck extends AccountSummary {
  * Never deleted: a pod that holds, or lies inside, something that is not the
  * account's. With folder pods every other pod, and CSS's own `.internal/`, is
  * inside the root pod, and a test account was found owning that one (issue
- * 80). Every pod is checked before the first deletion; one problem is a 409.
+ * 80). Every pod is checked before the first deletion, and each again just
+ * before its own: its name may have been freed and taken. One problem is a 409.
  *
  * Deletion order, and why:
  * 1. Each pod's resources are deleted depth first through the resource store,
@@ -105,6 +112,7 @@ export class AccountAdminHandler extends JsonInteractionHandler {
   private readonly token: Buffer;
   private readonly baseUrl: string;
   private readonly identifierStrategy: IdentifierStrategy;
+  private readonly resourceMapper: FileIdentifierMapper;
   private readonly accountsContainer: ResourceIdentifier;
 
   /**
@@ -119,6 +127,7 @@ export class AccountAdminHandler extends JsonInteractionHandler {
    * @param token - The secret a caller must send. Shorter than 32 characters: every call is refused.
    * @param baseUrl - The server's base URL, where CSS keeps its internal storage (`.internal/`).
    * @param identifierStrategy - Tells which URLs this server serves.
+   * @param resourceMapper - Where a URL is on the disk: the accessor hides links and damaged records.
    */
   public constructor(
     accountStorage: AccountLoginStorage<Record<string, never>>,
@@ -132,6 +141,7 @@ export class AccountAdminHandler extends JsonInteractionHandler {
     token: string,
     baseUrl: string,
     identifierStrategy: IdentifierStrategy,
+    resourceMapper: FileIdentifierMapper,
   ) {
     super();
     this.accountStorage = accountStorage;
@@ -144,6 +154,7 @@ export class AccountAdminHandler extends JsonInteractionHandler {
     this.locker = locker;
     this.baseUrl = baseUrl;
     this.identifierStrategy = identifierStrategy;
+    this.resourceMapper = resourceMapper;
     this.token = Buffer.from(token ?? '');
     // Where config/storage/key-value/resource-store.json (JsonResourceStorage,
     // container /.internal/) and identity/handler/storage/default.json
@@ -178,14 +189,6 @@ export class AccountAdminHandler extends JsonInteractionHandler {
   }
 
   private async list(): Promise<AccountSummary[]> {
-    const accounts: AccountSummary[] = [];
-    for (const id of await this.accountIds()) {
-      accounts.push(await this.summary(id));
-    }
-    return accounts;
-  }
-
-  private async accountIds(): Promise<string[]> {
     // NOT accountStorage.entries('account'). That walks every document under
     // CSS's /.internal/ through the resource store, the lock files included
     // (they live in the same container), and on 7.3.0 it stalled until "Lock
@@ -208,7 +211,11 @@ export class AccountAdminHandler extends JsonInteractionHandler {
         throw error;
       }
     }
-    return ids;
+    const accounts: AccountSummary[] = [];
+    for (const id of ids) {
+      accounts.push(await this.summary(id));
+    }
+    return accounts;
   }
 
   private async summary(accountId: string): Promise<AccountSummary> {
@@ -239,72 +246,95 @@ export class AccountAdminHandler extends JsonInteractionHandler {
     throw new BadRequestHttpError('Say which account: "email" or "accountId".');
   }
 
-  private async check(accountId: string): Promise<AccountCheck> {
+  private async check(accountId: string, onlyPod?: string): Promise<AccountCheck> {
     const summary = await this.summary(accountId);
     const own = summary.pods.map(comparable);
-    const others = own.length > 0 ? await this.otherPods(accountId) : new Map<string, string>();
+    const others = own.length > 0 ? await this.otherPods(accountId) : [];
     const contents: AccountCheck['contents'] = [];
     const problems: string[] = [];
-    for (const pod of summary.pods) {
+    for (const pod of onlyPod ? [ onlyPod ] : summary.pods) {
       const root = { path: ensureTrailingSlash(pod) };
       if (!this.identifierStrategy.supportsIdentifier(root)) {
         // The accessor says "not found" for these: the account would go and its data stay.
         problems.push(`${pod} is not an address of this server (did its base URL change?)`);
         continue;
       }
-      const { found, resources, storages } = await this.measure(root);
+      const folder = await this.folderOf(root.path);
+      const { found, resources, storages, links } = await this.measure(folder, root.path);
       contents.push({ pod, found, resources });
       const at = comparable(pod);
-      if (comparable(this.baseUrl).startsWith(at)) {
-        problems.push(`${pod} is the server's base URL, everything is under it`);
+      if (comparable(this.baseUrl).startsWith(at) || at.startsWith(comparable(`${this.baseUrl}.internal/`))) {
+        problems.push(`${pod} holds the server's own data (it is the base URL, or in .internal/)`);
+      }
+      for (let path = folder; path !== dirname(path); path = dirname(path)) {
+        links.push(...(await lstat(path).catch((): undefined => undefined))?.isSymbolicLink() ? [ path ] : []);
+      }
+      if (links.length > 0) {
+        problems.push(`${pod} is, holds or lies behind a symbolic link: ${some(links)}`);
       }
       // Each ends in a slash, so whole segments are compared: /ann/ does not hold /anna/.
-      const foreign = [ ...others ].filter(([ other ]): boolean => other.startsWith(at) || at.startsWith(other))
-        .map(([ , name ]): string => name);
+      const foreign = others.filter((other): boolean => other.at.startsWith(at) || at.startsWith(other.at) ||
+        other.folder.startsWith(`${folder}/`)).map(({ name }): string => name);
       // A pod whose account is gone has no record, but its metadata still says it is one.
-      foreign.push(...storages.filter((path): boolean => !own.includes(comparable(path)) && !others.has(comparable(path)))
-        .map((path): string => `${path} (no account)`));
+      foreign.push(...storages.filter((path): boolean => ![ ...own, ...others.map((other): string => other.at) ]
+        .includes(comparable(path))).map((path): string => `${path} (no account)`));
       if (foreign.length > 0) {
-        problems.push(`${pod} holds, or lies inside, pods that are not this account's: ` +
-          `${foreign.slice(0, 10).join(', ')}${foreign.length > 10 ? ` and ${foreign.length - 10} more` : ''}`);
+        problems.push(`${pod} holds, or lies inside, pods that are not this account's: ${some(foreign)}`);
       }
     }
     return { ...summary, contents, ...problems.length > 0 && { refused: problems.join('; ') }};
   }
 
-  /** Every other account's pods: comparable address -> what to call it. Refuses if one account cannot be read. */
-  private async otherPods(accountId: string): Promise<Map<string, string>> {
-    const others = new Map<string, string>();
+  private async folderOf(url: string): Promise<string> {
+    return resolve((await this.resourceMapper.mapUrlToFilePath({ path: url }, false)).filePath);
+  }
+
+  /**
+   * Every other account's pods, `folder` being where links lead. From the
+   * records themselves: the pod store calls an empty or broken one "no pods".
+   */
+  private async otherPods(accountId: string): Promise<{ at: string; name: string; folder: string }[]> {
+    const others = [];
+    let reading = 'the accounts folder';
     try {
-      const ids = await this.accountIds();
-      if (!ids.includes(accountId)) {
-        throw new NotFoundHttpError('the accounts folder does not list this one');
+      const records = await this.folderOf(this.accountsContainer.path);
+      const files = (await readdir(records)).filter((file): boolean => !file.endsWith('.meta'));
+      if (!files.includes(`${accountId}$.json`)) {
+        throw new NotFoundHttpError('it does not list this account');
       }
-      for (const id of ids.filter((other): boolean => other !== accountId)) {
-        for (const { baseUrl } of await this.podStore.findPods(id)) {
-          others.set(comparable(baseUrl), `${baseUrl} (account ${id})`);
+      for (reading of files.filter((file): boolean => file !== `${accountId}$.json`)) {
+        const { payload } = JSON.parse(await readFile(join(records, reading), 'utf8'));
+        for (const { baseUrl } of Object.values<{ baseUrl: string }>(payload['**pod**'])) {
+          const folder = await this.folderOf(baseUrl).then(realpath).catch((): string => '');
+          others.push({ at: comparable(baseUrl), name: `${baseUrl} (account ${payload.id})`, folder: `${folder}/` });
         }
       }
     } catch (error: unknown) {
-      throw new ConflictHttpError(`The other accounts cannot all be read: ${createErrorMessage(error)}`);
+      throw new ConflictHttpError(`The other accounts cannot all be read: ${reading}: ${createErrorMessage(error)}`);
     }
     return others;
   }
 
-  /** Counts folders and documents (not their .acl and .meta), and finds the pod roots among them, itself included. */
-  private async measure(root: ResourceIdentifier): Promise<{ found: boolean; resources: number; storages: string[] }> {
-    const total = { found: false, resources: 0, storages: [] as string[] };
+  /** What is on the disk in a folder: how much (without .acl and .meta), its links, and the pod roots, itself included. */
+  private async measure(folder: string, url: string,
+    total: Contents = { found: false, resources: 0, storages: [], links: []}): Promise<Contents> {
     try {
-      const types = (await this.accessor.getMetadata(root)).getAll(RDF.terms.type);
+      const entries = await readdir(folder, { withFileTypes: true });
       total.found = true;
-      total.storages = types.some((type): boolean => type.value === PIM.Storage) ? [ root.path ] : [];
+      total.links.push(...entries.filter((entry): boolean => entry.isSymbolicLink()).map(({ name }): string => join(folder, name)));
+      total.resources += entries.filter((entry): boolean => entry.isDirectory() || !/\.(?:acl|meta)$/u.test(entry.name)).length;
+      for (const { name } of entries.filter((entry): boolean => entry.isDirectory())) {
+        await this.measure(join(folder, name), `${url}${encodeUriPathComponents(name)}/`, total);
+      }
+      // On any subject: a mark made under an old base URL still marks a pod.
+      if ((await this.accessor.getMetadata({ path: url })).quads(null, RDF.terms.type, PIM.terms.Storage).length > 0) {
+        total.storages.push(url);
+      }
     } catch (error: unknown) {
-      throwUnlessGone(error);
-    }
-    for (const child of await this.listChildren(root)) {
-      const inner = isContainerIdentifier(child) ? await this.measure(child) : { resources: 0, storages: []};
-      total.resources += 1 + inner.resources;
-      total.storages.push(...inner.storages);
+      // Not there is fine. No permission or a bad disk is not.
+      if (!NotFoundHttpError.isInstance(error) && !(isSystemError(error) && error.code === 'ENOENT')) {
+        throw error;
+      }
     }
     return total;
   }
@@ -314,10 +344,18 @@ export class AccountAdminHandler extends JsonInteractionHandler {
     if (refused) {
       throw new ConflictHttpError(`Account ${accountId} is not deleted: ${refused}.`);
     }
+    // Not the missing ones: whatever is there later is someone else's, who took the free name.
+    const pods = contents.filter(({ found }): boolean => found);
     // Innermost first: the store refuses to delete a pod root met inside another pod.
-    const depth = (pod: string): number => comparable(pod).length;
-    for (const pod of [ ...summary.pods ].sort((left, right): number => depth(right) - depth(left))) {
-      await this.deletePod({ path: ensureTrailingSlash(pod) });
+    pods.sort((left, right): number => comparable(right.pod).length - comparable(left.pod).length);
+    for (const { pod } of pods) {
+      const now = await this.check(accountId, pod);
+      if (now.refused) {
+        throw new ConflictHttpError(`Account ${accountId} is not deleted, some of its pods may be: ${now.refused}.`);
+      }
+      if (now.contents[0].found) {
+        await this.deletePod({ path: ensureTrailingSlash(pod) });
+      }
     }
     // Without its account, a pod made meanwhile would keep its name taken for good.
     if ((await this.podStore.findPods(accountId)).length > summary.pods.length) {
@@ -369,28 +407,19 @@ export class AccountAdminHandler extends JsonInteractionHandler {
    */
   private async listChildren(container: ResourceIdentifier): Promise<ResourceIdentifier[]> {
     const children: ResourceIdentifier[] = [];
-    try {
-      for await (const metadata of this.accessor.getChildren(container)) {
-        const child = { path: metadata.identifier.value };
-        if (!this.auxiliaryStrategy.isAuxiliaryIdentifier(child)) {
-          children.push(child);
-        }
+    for await (const metadata of this.accessor.getChildren(container)) {
+      const child = { path: metadata.identifier.value };
+      if (!this.auxiliaryStrategy.isAuxiliaryIdentifier(child)) {
+        children.push(child);
       }
-    } catch (error: unknown) {
-      // No folder, nothing to delete: an account must not outlive its pod's folder (issue 80).
-      throwUnlessGone(error);
     }
     // Listed first, deleted after: a folder is not changed under its iterator.
     return children;
   }
 }
 
-/** Not found, in CSS's words or the file system's (FileDataAccessor.getChildren). No permission or a bad disk is not. */
-function throwUnlessGone(error: unknown): void {
-  if (!NotFoundHttpError.isInstance(error) && !(isSystemError(error) && error.code === 'ENOENT')) {
-    throw error;
-  }
-}
+const some = (names: string[]): string =>
+  names.slice(0, 10).join(', ') + (names.length > 10 ? ` and ${names.length - 10} more` : '');
 
 /**
  * One form for all spellings of a pod's address (host case, default port,
