@@ -214,6 +214,11 @@ function toToolErrorResult(err) {
     // guidance). Fall back to generic text only if err.message is somehow
     // empty.
     message = err && err.message ? err.message : "Conflict — the request could not be completed in the resource's current state.";
+  } else if (status === 412) {
+    message =
+      "Nothing was written: the resource changed since the version this write was based on. " +
+      "Read it again, redo your change on the current text, then write with the new etag as ifMatch. " +
+      "A refused append can simply be sent again.";
   } else if (status === 501) {
     message = "Permissions can only be read for RDF resources or containers.";
   } else if (!status && err && err.message && err.message.toLowerCase().includes("control")) {
@@ -430,7 +435,8 @@ function buildMcpServer(identity) {
         "(never blocks or fails the read, but adds a round trip — and a " +
         "possible reauth retry — before returning). Returns two blocks: the file's " +
         "text, then a metadata block (etag, lastModified, contentType) that is NOT " +
-        "part of the file — never copy it into the content you write elsewhere.",
+        "part of the file — never copy it into the content you write elsewhere. " +
+        "Keep the etag: solid_write_resource takes it as ifMatch.",
       inputSchema: { url: z.string().url() },
     },
     safeHandler("solid_read_resource", identity, "url", async ({ url }) => {
@@ -516,8 +522,11 @@ function buildMcpServer(identity) {
     "solid_write_resource",
     {
       description:
-        "Write/overwrite a resource at a given Pod URL. This is a BLIND REPLACE: if " +
-        "the resource already has content, that content is gone after this call. " +
+        "Write/overwrite a resource at a given Pod URL. If the resource already has " +
+        "content, that content is gone after this call. When what you write is based on " +
+        "a version you read, ALWAYS pass that read's etag as ifMatch: if someone changed " +
+        "the resource since, nothing is written and you are told to read it again. " +
+        "Without ifMatch this is a BLIND REPLACE that erases their change. " +
         "For adding to something rather than replacing it, use solid_append_resource " +
         "instead — that is the default path for capture. Writing to a resource that " +
         "does not exist yet is unceremonious (creation destroys nothing); writing to " +
@@ -527,29 +536,37 @@ function buildMcpServer(identity) {
         url: z.string().url(),
         content: z.string(),
         contentType: z.string().default("text/turtle"),
+        ifMatch: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("The etag solid_read_resource returned for the version this content is based on."),
       },
       // Story 8.6 Task 2: this was a blind PUT with no annotation at all —
       // less ceremony than granting a stranger read access. Match the shape
       // already used on the permission tools.
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
-    safeHandler("solid_write_resource", identity, "url", async ({ url, content, contentType }) => {
+    safeHandler("solid_write_resource", identity, "url", async ({ url, content, contentType, ifMatch }) => {
       // Task 2.2/2.4: probe before writing. If it exists, report what's
       // about to be lost. A failed probe must fail toward caution — it must
       // never be silently treated as "the resource is new."
-      let existing = null;
+      let current = null;
       try {
-        const file = await podClient.readFile(url, identity.session);
-        existing = await file.text();
+        current = await podClient.readFileWithVersion(url, identity.session);
       } catch (err) {
         if (!_probe404(err)) throw err;
       }
 
-      await podClient.writeFile(url, content, contentType, identity.session);
+      // Without the caller's ifMatch, the write is still tied to what this
+      // probe saw, so the report below names what was really replaced.
+      const seen = current ? { ifMatch: current.etag } : { ifAbsent: true };
+      await podClient.writeFile(url, content, contentType, identity.session, ifMatch ? { ifMatch } : seen);
 
-      if (existing === null) {
+      if (current === null) {
         return { content: [{ type: "text", text: `Created ${url}` }] };
       }
+      const existing = current.text;
       // Slice by codepoint (Array.from), not UTF-16 code unit (.slice) — a
       // surrogate pair or combining mark straddling the cutoff would
       // otherwise corrupt exactly the confirmation text meant to let a
@@ -575,9 +592,8 @@ function buildMcpServer(identity) {
         "Append content to a resource at a given Pod URL — the default write path for " +
         "capture. Read-then-append: if the resource already has content, this call adds " +
         "to it and never replaces it; if it doesn't exist yet, it's created with just " +
-        "this content. No optimistic concurrency (no ETag/If-Match) — two concurrent " +
-        "appends to the same resource are a lost-update race, last writer wins, same " +
-        "limitation Story 7.3 recorded for the backoffice.",
+        "this content. If someone changes the resource meanwhile, it reads again and " +
+        "adds after their text, so there is no need to read first or pass an etag.",
       inputSchema: {
         url: z.string().url(),
         content: z.string(),

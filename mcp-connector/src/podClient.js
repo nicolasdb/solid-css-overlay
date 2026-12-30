@@ -27,6 +27,7 @@ const {
 
 const DCT_MODIFIED = "http://purl.org/dc/terms/modified";
 const POSIX_SIZE = "http://www.w3.org/ns/posix/stat#size";
+const APPEND_ATTEMPTS = 5;
 
 /** Read an RDF resource as a SolidDataset (for use with getThing/setThing etc). */
 async function readDataset(url, session) {
@@ -77,15 +78,31 @@ async function readFileWithVersion(url, session) {
  * Write/overwrite a non-RDF file.
  * @param {string|Buffer|Blob} content
  * @param {string} contentType e.g. 'text/markdown', 'application/pdf'
+ * @param {{ifMatch?: string, ifAbsent?: boolean}} [condition] write only if the
+ *   resource is still at the version with this ETag, or only if there is none
+ *   yet. Otherwise the server answers 412 and nothing is written. Without a
+ *   condition the last writer wins.
  */
-async function writeFile(url, content, contentType, session) {
+async function writeFile(url, content, contentType, session, { ifMatch, ifAbsent } = {}) {
   // @inrupt/solid-client's Node polyfill for File/Blob does `'name' in input`
   // to detect a File-like object; a raw string satisfies neither branch and
   // throws "Cannot use 'in' operator to search for 'name' in <string>" before
   // any network call. Story 8.1 AC1 (live verification) hit this on first
   // real write — coerce plain strings to Buffer, which the polyfill accepts.
   const body = typeof content === "string" ? Buffer.from(content, "utf-8") : content;
-  return overwriteFile(url, body, { contentType, fetch: session.fetch });
+  const condition = {};
+  if (ifMatch) {
+    // The read tool shows the ETag inside JSON, so a model may hand it back
+    // without its quotes, which are part of the value.
+    condition["If-Match"] = /^(W\/)?".*"$/.test(ifMatch) ? ifMatch : `"${ifMatch}"`;
+  } else if (ifAbsent) {
+    condition["If-None-Match"] = "*";
+  }
+  return overwriteFile(url, body, {
+    contentType,
+    // Added here because overwriteFile refuses If-None-Match in its `init`.
+    fetch: (target, init) => session.fetch(target, { ...init, headers: { ...init.headers, ...condition } }),
+  });
 }
 
 /**
@@ -95,29 +112,35 @@ async function writeFile(url, content, contentType, session) {
  * done by hand since Story 8.2, now a reusable primitive (so library
  * consumers like Hermes get it too, not just the MCP tool).
  *
- * No optimistic concurrency (ETag/If-Match) — Story 7.3 already scoped that
- * as a cross-API design problem, not a per-tool fix. Concurrent appends to
- * the same resource are a lost-update race: last writer wins.
+ * If the resource changed between the read and the write, the server refuses
+ * the write and this reads again, so neither side's text is lost. After
+ * APPEND_ATTEMPTS refusals the 412 is thrown and nothing was written. A server
+ * that sends no ETag gives nothing to compare: there the last writer wins.
  *
  * @returns {Promise<{existed: boolean, bytesBefore: number, bytesAfter: number}>}
  */
 async function appendFile(url, content, contentType, session) {
-  let existing = "";
-  let existed = false;
-  try {
-    const file = await getFile(url, { fetch: session.fetch });
-    existing = await file.text();
-    existed = true;
-  } catch (err) {
-    if (!_is404(err)) throw err;
+  for (let attempt = 1; ; attempt++) {
+    let current = null;
+    try {
+      current = await readFileWithVersion(url, session);
+    } catch (err) {
+      if (!_is404(err)) throw err;
+    }
+    const existing = current ? current.text : "";
+    const combined = existing + content;
+    try {
+      await writeFile(url, combined, contentType, session, current ? { ifMatch: current.etag } : { ifAbsent: true });
+    } catch (err) {
+      if (err.statusCode === 412 && attempt < APPEND_ATTEMPTS) continue;
+      throw err;
+    }
+    return {
+      existed: current !== null,
+      bytesBefore: Buffer.byteLength(existing, "utf-8"),
+      bytesAfter: Buffer.byteLength(combined, "utf-8"),
+    };
   }
-  const combined = existing + content;
-  await overwriteFile(url, Buffer.from(combined, "utf-8"), { contentType, fetch: session.fetch });
-  return {
-    existed,
-    bytesBefore: Buffer.byteLength(existing, "utf-8"),
-    bytesAfter: Buffer.byteLength(combined, "utf-8"),
-  };
 }
 
 /**

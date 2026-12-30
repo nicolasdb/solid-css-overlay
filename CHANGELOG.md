@@ -4,6 +4,17 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
+## Unreleased
+
+- **Connector: a write no longer erases an edit made since the read.**
+  `solid_write_resource` takes an optional `ifMatch`, the `etag` that
+  `solid_read_resource` returns: if the resource changed since, nothing is
+  written and the agent is told to read again. Without it the tool still
+  replaces, but only the version it reports as replaced.
+  `solid_append_resource` now reads again and retries (5 attempts) when the
+  resource changes under it. Before, both were last writer wins. Uploads
+  (`solid_prepare_upload`) are unchanged.
+
 ## 7.3.0-16 — 2026-12-30
 
 - **A useful page when a shared address is not public.** Stock said "Not

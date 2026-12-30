@@ -47,10 +47,12 @@ is not.
 Why append-first: pods have no versioning yet. Until they do, append **is**
 the safety mechanism — an overwrite you didn't mean is unrecoverable.
 
-Concurrency note: neither tool does optimistic locking (no ETag/If-Match).
-Two near-simultaneous appends to the same resource are a last-writer-wins
-race. Fine for one person capturing from one conversation at a time; say so
-if it matters for the case at hand.
+**Rewriting a note you read: pass its `etag`.** `solid_read_resource` returns
+an `etag` in its metadata block. Give it to `solid_write_resource` as `ifMatch`
+whenever the new text is based on what you read. If someone edited the note
+since, nothing is written: read it again, redo your change on the current text
+and write with the new `etag`. Without `ifMatch`, their edit is erased. An
+append needs none of this: it reads again by itself and adds after their text.
 
 ## Naming and shape of a captured note
 
