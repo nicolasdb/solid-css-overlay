@@ -8,7 +8,8 @@
 //
 //   admin.js                      the TUI: list, sort, filter, select, delete
 //   admin.js list [--json]        every account, its logins, pods and WebIDs
-//   admin.js delete <email|accountId>... --yes [--json]
+//   admin.js delete <email|accountId>... --dry-run|--yes [--json]
+//                                 all are checked first: one refused, none goes
 //
 // Plain Node, nothing to install: it ships with the image and changes with it.
 //
@@ -61,14 +62,33 @@ function call(body) {
 
 const list = async () => (await call({ action: "list" })).accounts;
 
-async function remove(account) {
-  const target = account.emails[0] ? { email: account.emails[0] } : { accountId: account.accountId };
-  const { deleted } = await call({ action: "delete", ...target });
+// What deleting these (emails or account ids) would do; changes nothing.
+async function checkAll(targets) {
+  const accounts = await list();
+  const checks = new Map();
+  for (const target of targets) {
+    const account = accounts.find((a) => a.accountId === target || a.emails.includes(target.toLowerCase()));
+    const refuse = (refused) => ({ ...(account || { emails: [target], pods: [] }), contents: [], refused });
+    checks.set(account?.accountId || target, account
+      ? await call({ action: "check", accountId: account.accountId }).then((r) => r.check, (error) => refuse(error.message))
+      : refuse("no such account"));
+  }
+  return [...checks.values()];
+}
+
+function stopIfRefused(checks) {
+  const refused = checks.filter((c) => c.refused).map((c) => `\n  ${label(c)}: ${c.refused}`);
+  if (refused.length) throw new Error(`nothing deleted, ${refused.length} of ${checks.length} account(s) refused:${refused.join("")}`);
+}
+
+async function remove({ accountId }) {
+  const { deleted } = await call({ action: "delete", accountId });
   fs.appendFileSync(DELETED_LOG, JSON.stringify(deleted) + "\n", { mode: 0o600 });
   return deleted;
 }
 
 const label = (a) => a.emails.join(", ") || `(no login) ${a.accountId}`;
+const sizes = (c) => c.contents.map((p) => `${p.pod} (${p.found ? `${p.resources} resources` : "folder not found"})`);
 
 // ---------------------------------------------------------------- commands
 
@@ -86,19 +106,19 @@ async function commandList(json) {
   }
 }
 
-async function commandDelete(targets, yes, json) {
-  if (!yes) {
-    throw new Error("delete deletes for good: add --yes (the TUI asks instead)");
+async function commandDelete(targets, { yes, dryRun, json }) {
+  if (!yes && !dryRun) {
+    throw new Error("delete deletes for good: add --yes, or --dry-run to see what would go (the TUI asks instead)");
   }
-  const accounts = await list();
+  const checks = await checkAll(targets);
+  if (dryRun) {
+    if (json) console.log(JSON.stringify(checks, null, 2));
+    else for (const c of checks) console.log([`${c.refused ? "REFUSED" : "would delete"} ${label(c)}`, ...sizes(c)].join("\n    pod   "));
+  }
+  stopIfRefused(checks);
+  if (dryRun) return;
   const results = [];
-  for (const target of targets) {
-    const account = accounts.find((a) => a.accountId === target || a.emails.includes(target.toLowerCase()));
-    if (!account) {
-      throw new Error(`no account ${target}`);
-    }
-    results.push(await remove(account));
-  }
+  for (const account of checks) results.push(await remove(account));
   if (json) {
     console.log(JSON.stringify(results, null, 2));
   } else {
@@ -116,7 +136,7 @@ const SORTS = [
 
 async function tui() {
   const out = process.stdout;
-  const state = { all: await list(), cursor: 0, top: 0, selected: new Set(), sort: 0, filter: "", mode: "list", input: "", message: "" };
+  const state = { all: await list(), cursor: 0, top: 0, selected: new Set(), sort: 0, filter: "", mode: "list", input: "", message: "", checks: [] };
   const esc = (s) => `\x1b[${s}`;
   const bold = (s) => `${esc("1m")}${s}${esc("0m")}`;
   const dim = (s) => `${esc("2m")}${s}${esc("0m")}`;
@@ -155,17 +175,31 @@ async function tui() {
     lines.push("");
     if (state.mode === "filter") lines.push(`filter: ${state.input}█`);
     else if (state.mode === "confirm") {
-      const doomed = chosen();
+      const doomed = state.checks;
       lines.push(bold(`Delete ${doomed.length} account(s), all their pods and everything in them, for good?`));
-      for (const a of doomed.slice(0, 5)) lines.push(`  ${label(a)}  ${a.pods.join(" ")}`);
+      for (const a of doomed.slice(0, 5)) lines.push(`  ${label(a)}  ${sizes(a).join(" ")}`);
       if (doomed.length > 5) lines.push(`  … and ${doomed.length - 5} more`);
       lines.push(`Type ${doomed.length} then Enter to delete, Esc to go back: ${state.input}█`);
     } else lines.push(state.message);
     out.write(esc("H") + esc("2J") + lines.join("\n"));
   }
 
+  // One refusal and the question is not asked.
+  async function askToDelete() {
+    state.mode = "busy";
+    state.message = "checking…";
+    draw();
+    try {
+      state.checks = await checkAll(chosen().map((a) => a.accountId));
+      stopIfRefused(state.checks);
+      Object.assign(state, { mode: "confirm", input: "", message: "" });
+    } catch (error) {
+      Object.assign(state, { mode: "list", message: error.message });
+    }
+  }
+
   async function deleteChosen() {
-    const doomed = chosen();
+    const doomed = state.checks;
     state.mode = "busy";
     let done = 0;
     for (const a of doomed) {
@@ -204,7 +238,7 @@ async function tui() {
         else if (key.name === "backspace") state.input = state.input.slice(0, -1);
         else if (key.name === "return") {
           if (state.mode === "filter") { state.filter = state.input; state.cursor = 0; state.mode = "list"; }
-          else if (state.input === String(chosen().length)) { state.input = ""; await deleteChosen(); }
+          else if (state.input === String(state.checks.length)) { state.input = ""; await deleteChosen(); }
           else { state.message = "Not the number shown: nothing deleted."; state.mode = "list"; }
           state.input = "";
         } else if (str && !key.ctrl && str.length === 1) state.input += str;
@@ -230,7 +264,7 @@ async function tui() {
         }
         case "s": state.sort = (state.sort + 1) % SORTS.length; break;
         case "r": state.all = await list(); state.message = "reloaded"; break;
-        case "d": if (chosen().length) { state.mode = "confirm"; state.input = ""; } break;
+        case "d": if (chosen().length) await askToDelete(); break;
         default: if (str === "/") { state.mode = "filter"; state.input = state.filter; }
       }
       return draw();
@@ -246,12 +280,15 @@ async function tui() {
   const [command, ...rest] = process.argv.slice(2);
   const json = rest.includes("--json");
   const args = rest.filter((a) => !a.startsWith("--"));
+  // A mistyped --dry-run beside --yes must not delete.
+  const unknown = rest.find((a) => a.startsWith("--") && !["--json", "--yes", "--dry-run"].includes(a));
+  if (unknown) throw new Error(`unknown option ${unknown}`);
   if (!command) {
     if (!process.stdin.isTTY) throw new Error("the TUI needs a terminal: `admin.js list` or `admin.js delete … --yes` without one");
     await tui();
   } else if (command === "list") await commandList(json);
-  else if (command === "delete" && args.length) await commandDelete(args, rest.includes("--yes"), json);
-  else throw new Error("usage: admin.js | admin.js list [--json] | admin.js delete <email|accountId>... --yes [--json]");
+  else if (command === "delete" && args.length) await commandDelete(args, { yes: rest.includes("--yes"), dryRun: rest.includes("--dry-run"), json });
+  else throw new Error("usage: admin.js | admin.js list [--json] | admin.js delete <email|accountId>... --dry-run|--yes [--json]");
 })().catch((error) => {
   console.error(`admin: ${error.message}`);
   process.exit(1);

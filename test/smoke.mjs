@@ -447,6 +447,14 @@ await shot(w, "12-forgot");
     await api(controls.password.create, { token, data: { email: who, password } });
     return api(controls.account.pod, { token, data: { name: podName } });
   };
+  // What the tool says when it refuses: its exit code and its words.
+  const refusal = (...args) => {
+    try {
+      execFileSync(docker, ["exec", container, "node", "/opt/overlay/admin.js", ...args], { encoding: "utf-8", timeout: 60000, stdio: ["ignore", "pipe", "pipe"] });
+      return "";
+    } catch (error) { return `${error.stdout}${error.stderr}`; }
+  };
+  const inside = (script) => execFileSync(docker, ["exec", container, "node", "-e", script], { encoding: "utf-8" });
   const doomed = `gone-${Date.now()}`;
   const doomedEmail = `${doomed}@example.org`;
 
@@ -459,6 +467,38 @@ await shot(w, "12-forgot");
   const listed = admin("list").find((a) => a.emails.includes(doomedEmail));
   check(listed?.pods.length === 1, `account admin: the tool lists it with its pod (${JSON.stringify(listed?.pods)})`);
   check(admin("list").some((a) => a.emails.includes(email)), "account admin: the tool lists the smoke run's own account too");
+
+  // Issue 80. First what must change nothing: a dry run, and a deletion where
+  // one of the accounts does not exist, or owns the base URL (the real server
+  // got such an account; no request makes one, so its record is edited here).
+  const [dry] = admin("delete", doomedEmail, "--dry-run");
+  check(dry?.contents?.[0]?.resources > 3 && !dry.refused, `account admin: a dry run counts what is in the pod (${JSON.stringify(dry?.contents)})`);
+  check(/delete deletes for good/.test(refusal("delete", doomedEmail)), "account admin: neither --yes nor --dry-run deletes nothing");
+  check(/unknown option --dryrun/.test(refusal("delete", doomedEmail, "--dryrun", "--yes")), "account admin: a mistyped --dry-run beside --yes deletes nothing");
+  check(/no such account/.test(refusal("delete", doomedEmail, "nobody@example.org", "--yes")), "account admin: one unknown account and none is deleted");
+  const rootName = `root-${Date.now()}`;
+  await signUp(`${rootName}@example.org`, rootName);
+  const rootId = admin("list").find((a) => a.emails.includes(`${rootName}@example.org`)).accountId;
+  const record = `${layout === "subdomain" ? "/data/www" : "/data"}/.internal/accounts/data/${rootId}$.json`;
+  inside(`const fs = require("fs"), file = "${record}", doc = JSON.parse(fs.readFileSync(file, "utf-8"));
+    fs.copyFileSync(file, "/tmp/root-record");
+    const pods = doc.payload["**pod**"], [pod] = Object.values(pods);
+    pods.root = { ...pod, id: "root", baseUrl: "${base}/", "**owner**": {} };
+    fs.writeFileSync(file, JSON.stringify(doc));`);
+  const said = refusal("delete", doomedEmail, `${rootName}@example.org`, "--yes");
+  // With folder pods the other account is refused too: its pod lies inside the root pod.
+  check(new RegExp(`${layout === "subdomain" ? 1 : 2} of 2 account\\(s\\) refused`).test(said) && said.includes(`${base}/ holds the server's own data`), `account admin: an account owning the base URL is refused (${said.trim().split("\n").pop()})`);
+  inside(`require("fs").copyFileSync("/tmp/root-record", "${record}")`);
+  const kept = admin("delete", doomedEmail, "--dry-run")[0];
+  check(kept?.contents?.[0]?.resources === dry?.contents?.[0]?.resources, "account admin: after those, the other account's pod is whole");
+  check((await fetch(`${base}/`)).status === 200, "account admin: and the welcome page is there");
+
+  // A pod whose folder is gone from the disk: the account goes all the same.
+  const orphan = `orphan-${Date.now()}`;
+  await signUp(`${orphan}@example.org`, orphan);
+  inside(`require("fs").renameSync("/data/${orphan}", "/data/moved-${orphan}")`);
+  const [orphaned] = admin("delete", `${orphan}@example.org`, "--yes");
+  check(orphaned?.pods?.length === 1 && !admin("list").some((a) => a.accountId === orphaned.accountId), "account admin: an account whose pod folder is gone is deleted");
 
   const [gone] = admin("delete", doomedEmail, "--yes");
   check(gone?.pods?.[0] === listed?.pods?.[0], `account admin: the tool deletes it and its pod (${JSON.stringify(gone?.pods)})`);

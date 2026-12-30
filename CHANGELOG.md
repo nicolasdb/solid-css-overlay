@@ -4,6 +4,28 @@ Versions are `<stock CSS version>-<n>`: a new stock release starts at `-1`, a
 new overlay on the same stock adds one. A tag `v<version>` publishes both
 images (`.github/workflows/build.yml`).
 
+## Unreleased
+
+- **Deleting an account is refused when it would take something else** (#80).
+  With folder pods, deleting an account that owned the server's base URL
+  emptied the first pod beside it before stopping. The server now checks every
+  pod of the account before the first deletion, and each again just before its
+  own. It answers 409, naming what is in the way, when a pod is the base URL
+  or in `.internal/`, holds or lies inside a pod that is not the account's, or
+  is, holds or lies behind a symbolic link. It also refuses when another
+  account's record is damaged or gives no list of pods. With several accounts
+  on one command or in the TUI, all are checked first, and one refusal deletes
+  none.
+- **A pod name taken while its old account is being deleted is left alone.**
+  When the old pod's folder was already gone, someone could take the name
+  during the deletion, and their new pod was deleted. What stays possible:
+  `docs/admin/reference.md`, "What a deletion refuses".
+- **`scripts/admin.sh delete … --dry-run`** says how many resources would go
+  from each pod and what would be refused, and changes nothing. The TUI shows
+  the same numbers before it asks. An option the tool does not know is an
+  error.
+- **An account whose pod folder is gone can be deleted** (it answered 500).
+
 ## 7.3.0-16 — 2026-12-30
 
 - **A useful page when a shared address is not public.** Stock said "Not

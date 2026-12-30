@@ -54,6 +54,8 @@ const config = {
           locker: { "@id": "urn:solid-server:default:ResourceLocker" },
           token,
           baseUrl: { "@id": "urn:solid-server:default:variable:baseUrl" },
+          identifierStrategy: { "@id": "urn:solid-server:default:IdentifierStrategy" },
+          resourceMapper: { "@id": "urn:solid-server:default:FileIdentifierMapper" },
         },
       },
     },

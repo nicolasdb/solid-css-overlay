@@ -39,6 +39,23 @@ the data accessor, while holding the same write lock the store would take.
 The account record is deleted last: if anything fails before that, the
 account is still there, and running the deletion again finishes it.
 
+## Why some accounts are refused
+
+An account's pod is a folder, and with folder pods one pod can be inside
+another: every pod is inside the root pod. An account that owned the root pod
+looked harmless in the list, and deleting it took the pods beside it (#80). So
+the server looks before it deletes, and refuses in both directions: a pod that
+holds someone else's, and a pod inside someone else's, because the server
+cannot tell which of the two accounts the inner folder really belongs to.
+Refusing costs a look by a person; a wrong deletion cannot be undone.
+
+The check reads the disk and the account records themselves, where the
+deletion goes through CSS. CSS follows symbolic links without a word, and
+treats a damaged account record as an account without pods: both would hide
+what is in the way. The price is one more CSS internal to look at on each
+upgrade, the form of a record in `.internal/accounts/data/`. If it changes,
+every account with a pod is refused, and the smoke run fails.
+
 ## Why the terminal, and no admin emails
 
 A web page needs some way to tell an admin apart from anyone else. The first
